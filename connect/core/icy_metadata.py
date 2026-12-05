@@ -46,6 +46,12 @@ _client = httpx.AsyncClient(
 
 _TITLE_RE = re.compile(rb"StreamTitle='(.*?)';", re.DOTALL)
 
+# Non-standard ICY field some stations send with a per-track cover URL, in
+# the same metadata block as StreamTitle and only when a cover exists. Kept
+# as the radio now-playing album art (see routes/radio.py's /radio-metadata
+# and /radio-metadata/cover). A plain URL the player fetches, not image bytes.
+_URL_RE = re.compile(rb"StreamUrl='(.*?)';", re.DOTALL)
+
 # Where a station stops sending a title and starts sending its playout
 # system's own bookkeeping. Sampled live 2026-09-06 from an iHeartRadio
 # station:
@@ -184,7 +190,7 @@ class IcyDemuxer:
     module has only ever thrown away — can reuse the exact same metaint-
     parsing logic instead of a second, drifting copy of it."""
 
-    def __init__(self, metaint: int, on_title_change: Callable[[str], None]) -> None:
+    def __init__(self, metaint: int, on_title_change: Callable[[str, str | None], None]) -> None:
         self._metaint = metaint
         self._on_title_change = on_title_change
         self._buf = bytearray()
@@ -202,9 +208,8 @@ class IcyDemuxer:
                 break
             audio += self._buf[: self._metaint]
             if length:
-                match = _TITLE_RE.search(
-                    bytes(self._buf[self._metaint + 1 : self._metaint + 1 + length])
-                )
+                block = bytes(self._buf[self._metaint + 1 : self._metaint + 1 + length])
+                match = _TITLE_RE.search(block)
                 if match:
                     # Cleaned here rather than at each reader, because this
                     # is the single point both of them come through
@@ -214,7 +219,13 @@ class IcyDemuxer:
                     # reads the very title this sets.
                     title = clean_stream_title(match.group(1).decode("utf-8", errors="replace"))
                     if title:
-                        self._on_title_change(title)
+                        url_match = _URL_RE.search(block)
+                        cover_url = (
+                            url_match.group(1).decode("utf-8", errors="replace").strip()
+                            if url_match
+                            else ""
+                        ) or None
+                        self._on_title_change(title, cover_url)
             del self._buf[: self._metaint + 1 + length]
         return bytes(audio)
 
@@ -446,7 +457,7 @@ class IcyMuxer:
 
 async def _watch_once(
     url: str,
-    on_title_change: Callable[[str], None],
+    on_title_change: Callable[[str, str | None], None],
     on_stream_info: Callable[[int | None, str | None], None] | None = None,
 ) -> bool:
     """One connection attempt. Returns False when the station never even
@@ -488,7 +499,7 @@ def _reconnect_delay(consecutive_failures: int) -> float:
 
 async def watch(
     url: str,
-    on_title_change: Callable[[str], None],
+    on_title_change: Callable[[str, str | None], None],
     on_stream_info: Callable[[int | None, str | None], None] | None = None,
 ) -> None:
     """Runs until cancelled — see SessionState.start_radio_metadata_watch()/

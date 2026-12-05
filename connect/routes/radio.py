@@ -1342,6 +1342,18 @@ _HISTORY_FIRST_PAGE = 200
 _HISTORY_MAX_PAGE = 200
 
 
+def _now_playing_cover_path(session: SessionState) -> str | None:
+    """A connect path the player loads for the current radio track's cover,
+    or None when the station sent none. The `v` tag changes with the cover so
+    the player refetches on a track change; the bytes come from
+    /radio-metadata/cover, which proxies the station URL (see there)."""
+    cover = session.radio_cover_url
+    if not cover:
+        return None
+    tag = hashlib.sha256(cover.encode("utf-8")).hexdigest()[:16]
+    return f"/radio-metadata/cover?v={tag}"
+
+
 @router.get("/radio-metadata")
 async def get_radio_metadata(
     since: float | None = Query(default=None),
@@ -1396,6 +1408,7 @@ async def get_radio_metadata(
         # null while no station is current at all.
         "url": session.current_radio_station_url,
         "title": session.radio_title,
+        "cover_url": _now_playing_cover_path(session),
         "history": session.radio_title_log(
             since=since, limit=None if since is not None else _HISTORY_FIRST_PAGE
         ),
@@ -1410,6 +1423,41 @@ async def get_radio_metadata(
         # the format nobody chose on this device can be the one arriving.
         "relay_content_type": relay.device_content_type if relay is not None else None,
     }
+
+
+@router.get("/radio-metadata/cover")
+async def radio_now_playing_cover(
+    v: str | None = Query(default=None),
+    session: SessionState = Depends(require_authenticated_session),
+) -> Response:
+    """Proxies the current radio track's cover — the station's ICY StreamUrl
+    (core/icy_metadata.py) — through connect. That URL is station-supplied and
+    untrusted, so it is never handed to the browser: doing so would leak the
+    listener's IP to an arbitrary host and put an http image on an https page.
+    `v` only busts the client/image cache on a track change; the bytes served
+    are always the session's current cover. 404 when there is none, or when it
+    cannot be fetched as an image within _MAX_BYTES — the player falls back to
+    the station logo. (Fetched with the same _client as station logos, so it
+    shares their redirect behaviour.)"""
+    cover = session.radio_cover_url
+    if not cover or not cover.lower().startswith(("http://", "https://")):
+        return Response(status_code=404)
+    try:
+        resp = await _client.get(cover)
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return Response(status_code=404)
+    content_type = resp.headers.get("content-type", "")
+    if (
+        resp.status_code != 200
+        or len(resp.content) > _MAX_BYTES
+        or not content_type.startswith("image/")
+    ):
+        return Response(status_code=404)
+    return Response(
+        content=resp.content,
+        media_type=content_type,
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
 
 
 @router.get("/radio-metadata/history")

@@ -4,6 +4,7 @@ import {
   fetchRadioMetadata,
   fetchRadioTitleHistory,
   RADIO_TITLE_PAGE_SIZE,
+  radioCoverSource,
   searchRadioTitleHistory,
   startRadioMetadataWatch,
   stopRadioMetadataWatch,
@@ -68,6 +69,7 @@ describe('radioMetadata', () => {
       await expect(fetchRadioMetadata()).resolves.toEqual({
         url: 'http://station',
         title: 'Artist - Track',
+        coverUrl: null,
         history,
         bitrate: 320,
         codec: 'MP3',
@@ -93,6 +95,7 @@ describe('radioMetadata', () => {
       await expect(fetchRadioMetadata()).resolves.toEqual({
         url: null,
         title: null,
+        coverUrl: null,
         history: [],
         bitrate: null,
         codec: null,
@@ -147,6 +150,7 @@ describe('radioMetadata', () => {
         // mismatch by the poll that reads this — see RadioMetadata.url.
         url: null,
         title: 'Artist - Track',
+        coverUrl: null,
         history: [],
         bitrate: null,
         codec: null,
@@ -154,6 +158,30 @@ describe('radioMetadata', () => {
         relayReason: null,
         relayContentType: null,
       })
+    })
+  })
+
+  describe('the station cover (ICY StreamUrl)', () => {
+    it('maps the backend cover_url to coverUrl', async () => {
+      vi.mocked(fetchConnect).mockResolvedValue({
+        title: 'Artist - Track',
+        history: [],
+        cover_url: '/radio-metadata/cover?v=abc123',
+      })
+
+      await expect(fetchRadioMetadata()).resolves.toMatchObject({
+        coverUrl: '/radio-metadata/cover?v=abc123',
+      })
+    })
+
+    it('makes the cover path absolute and token-authed for an <img>', () => {
+      expect(
+        radioCoverSource('/radio-metadata/cover?v=abc', 'http://localhost:7071', 'a token'),
+      ).toBe('http://localhost:7071/radio-metadata/cover?v=abc&token=a%20token')
+    })
+
+    it('passes a missing cover through as null', () => {
+      expect(radioCoverSource(null, 'http://localhost:7071', 'tok')).toBeNull()
     })
   })
 

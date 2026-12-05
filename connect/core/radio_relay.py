@@ -445,7 +445,7 @@ class RadioRelay:
         self,
         url: str,
         content_type: str,
-        on_title_change: Callable[[str], None],
+        on_title_change: Callable[[str, str | None], None],
         on_stream_info: Callable[[int | None, str | None], None] | None = None,
         on_orphaned: Callable[[], Awaitable[bool]] | None = None,
         max_bitrate_kbps: int | None = None,

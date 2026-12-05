@@ -47,6 +47,7 @@ export interface HostNowPlayingApi {
   currentSong: Song | null
   radioStation: RadioStation | null
   radioFavicon: RadioFaviconRequest | null
+  radioLogoUrl: string | null
   localPosition: number
   glowColor: string
   ambientStyle: Record<string, string>
@@ -158,8 +159,11 @@ function hostRadio(api: HostNowPlayingApi): NowPlayingRadio | null {
   return {
     name: station.name,
     nowPlaying: api.radioNowPlaying,
-    favicon: api.radioFavicon,
-    logoUrl: null,
+    // CoverArt tries the batched favicon before a ready `src`, so only one is
+    // offered: the embedded cover (logoUrl) when the station sent one, the
+    // station logo (favicon) otherwise.
+    favicon: api.radioLogoUrl ? null : api.radioFavicon,
+    logoUrl: api.radioLogoUrl,
     titleLog: api.titleLogEntries,
     titleLogComplete: api.radioTitleLogComplete,
     searchQuery: api.radioSearchQuery,

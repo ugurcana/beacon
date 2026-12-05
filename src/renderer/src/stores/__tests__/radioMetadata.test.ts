@@ -95,6 +95,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await poll()
@@ -122,6 +123,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await poll()
@@ -142,6 +144,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await poll()
@@ -161,6 +164,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       // The poll runs every 8s, so a 10s hold sees one more answer with the
@@ -187,6 +191,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await poll()
@@ -210,6 +215,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
       await poll()
 
@@ -222,6 +228,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
       await poll()
 
@@ -243,6 +250,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await poll()
@@ -274,6 +282,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await poll()
@@ -308,6 +317,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       }
       vi.mocked(radioMetadata.fetchRadioMetadata).mockImplementation(async () => {
         calls += 1
@@ -342,6 +352,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await poll()
@@ -362,6 +373,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await poll()
@@ -384,6 +396,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await poll()
@@ -403,6 +416,7 @@ describe('the radio metadata store', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
       await poll()
 
@@ -710,6 +724,38 @@ describe('the radio metadata store', () => {
       await radioMeta.loadOlder()
 
       expect(radioMeta.titleLog).toHaveLength(3)
+    })
+  })
+
+  describe('the station cover (ICY StreamUrl)', () => {
+    it('shows the embedded cover with the title it belongs to', async () => {
+      const { radioMeta } = playChillFm()
+      engine.bufferedAhead = 0
+      vi.mocked(radioMetadata.fetchRadioMetadata).mockResolvedValue({
+        url: 'https://stream.example/chill',
+        title: 'Artist - Track',
+        coverUrl: '/radio-metadata/cover?v=abc',
+        history: [],
+        bitrate: null,
+        codec: null,
+        relayBitrate: null,
+        relayReason: null,
+        relayContentType: null,
+      })
+
+      await poll()
+
+      expect(radioMeta.nowPlaying).toBe('Artist - Track')
+      expect(radioMeta.coverUrl).toBe('/radio-metadata/cover?v=abc')
+    })
+
+    it('clears the cover when the station is reset', () => {
+      const { radioMeta } = playChillFm()
+      radioMeta.coverUrl = '/radio-metadata/cover?v=abc'
+
+      radioMeta.reset()
+
+      expect(radioMeta.coverUrl).toBeNull()
     })
   })
 })

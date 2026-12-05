@@ -791,6 +791,7 @@ describe('the store wiring the audio engine', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await vi.advanceTimersByTimeAsync(8000)
@@ -844,6 +845,7 @@ describe('the store wiring the audio engine', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
       await flushPromises()
 
@@ -876,6 +878,7 @@ describe('the store wiring the audio engine', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await vi.advanceTimersByTimeAsync(8000)
@@ -907,6 +910,7 @@ describe('the store wiring the audio engine', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       })
 
       await vi.advanceTimersByTimeAsync(8000)
@@ -945,6 +949,7 @@ describe('the store wiring the audio engine', () => {
         relayBitrate: null,
         relayReason: null,
         relayContentType: null,
+        coverUrl: null,
       }
     }
 

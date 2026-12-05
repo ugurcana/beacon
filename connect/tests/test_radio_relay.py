@@ -94,7 +94,11 @@ def _relay_with_fake_ffmpeg(url="http://station", content_type="audio/mpeg", std
     plain, well-documented asyncio boilerplate — see _start_ffmpeg's own
     command-construction test below for what *is* covered there)."""
     titles: list[str] = []
-    relay = RadioRelay(url, content_type, titles.append)
+
+    def on_title(title: str, _cover: str | None) -> None:
+        titles.append(title)
+
+    relay = RadioRelay(url, content_type, on_title)
     proc = FakeProc(stdout_chunks)
 
     async def fake_start_ffmpeg():

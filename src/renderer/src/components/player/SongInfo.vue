@@ -15,7 +15,8 @@
     <cover-art v-if="currentSong" :cover-art-id="currentSong.coverArtId" :size="48" class="cover" />
     <cover-art
       v-else-if="playbackStore.radioStation"
-      :radio-favicon="radioFavicon"
+      :src="radioCoverUrl"
+      :radio-favicon="radioCoverUrl ? null : radioFavicon"
       :size="48"
       fallback-icon="mdi-radio"
       class="cover"
@@ -139,6 +140,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import { playDiscoveryRadio } from '@/services/playback/sonicActions'
 import { radioFaviconRequest, type RadioFaviconRequest } from '@/services/connect/radio'
+import { radioCoverSource } from '@/services/connect/radioMetadata'
 import { emitter } from '@/emitter'
 import ArtistCredit from '@/components/library/ArtistCredit.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
@@ -196,6 +198,16 @@ export default {
       const station = this.playbackStore.radioStation
       if (!station?.homePageUrl && !station?.favicon) return null
       return radioFaviconRequest(station.homePageUrl ?? '', 96, station.favicon ?? '')
+    },
+    /** The current radio track's embedded cover (station ICY StreamUrl),
+     * authed for an <img>, or null — shown in place of the station logo,
+     * same as Now Playing's artwork (see NowPlayingView.vue). */
+    radioCoverUrl(): string | null {
+      return radioCoverSource(
+        this.radioMeta.coverUrl,
+        this.authStore.connectUrl,
+        this.authStore.connectToken,
+      )
     },
     hasPlayable() {
       return this.currentSong != null || this.playbackStore.radioStation != null

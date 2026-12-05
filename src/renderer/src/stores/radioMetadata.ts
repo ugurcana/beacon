@@ -61,6 +61,10 @@ export interface RadioMetadataState {
    * title from the *previous* station never lingers even briefly on
    * screen while the poll below catches up to the new one. */
   nowPlaying: string | null
+  /** The current track's cover path from the station's ICY StreamUrl (see
+   * services/connect/radioMetadata.ts); null when none. Set with nowPlaying
+   * so it tracks the shown title, and cleared the same way. */
+  coverUrl: string | null
   /** Every title the current station has played this session, newest
    * first — Now Playing shows this in place of the lyrics a radio
    * station never has (RadioTitleLog.vue). Kept per station by the backend
@@ -144,6 +148,7 @@ export interface RadioMetadataState {
 export const useRadioMetadataStore = defineStore('radioMetadata', {
   state: (): RadioMetadataState => ({
     nowPlaying: null,
+    coverUrl: null,
     titleLog: [],
     titleLogComplete: false,
     searchQuery: '',
@@ -228,6 +233,7 @@ export const useRadioMetadataStore = defineStore('radioMetadata', {
 
           const showTitle = () => {
             this.nowPlaying = metadata.title
+            this.coverUrl = metadata.coverUrl
             this.applyDelta(metadata.history)
           }
           // The log is the station's own record, not this device's playback
@@ -368,6 +374,7 @@ export const useRadioMetadataStore = defineStore('radioMetadata', {
       stopCatchup()
       this.cancelPendingTitle()
       this.nowPlaying = null
+      this.coverUrl = null
       this.bitrate = null
       this.codec = null
       this.relayBitrate = null

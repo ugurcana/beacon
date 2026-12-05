@@ -38,6 +38,7 @@
       contain
       :radio-favicon="source.radio?.favicon ?? null"
       :src="source.radio?.logoUrl ?? null"
+      :image-url="source.radio?.logoUrl ?? null"
       :size="artSize"
       fallback-icon="mdi-radio"
       :class="radioIconIsTransparent ? 'radio-cover-art--transparent' : 'cover-shadow'"

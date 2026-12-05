@@ -28,7 +28,7 @@ import { getLogLevel } from '@/services/connect/logLevel'
 import { getArtistArt, nextBackground, rememberBackground } from '@/services/connect/fanart'
 import { preloadImage } from '@/services/preloadImage'
 import { useFanartStore } from '@/stores/fanart'
-import type { RadioTitleEntry } from '@/services/connect/radioMetadata'
+import { radioCoverSource, type RadioTitleEntry } from '@/services/connect/radioMetadata'
 import { useAuthStore } from '@/stores/auth'
 import { getAudioEngine } from '@/services/audioEngine'
 import { VisualizerEventSource } from '@/services/connect/visualizer'
@@ -309,7 +309,13 @@ export default {
       return this.radioMeta.hasActiveSearch
     },
     currentArtist(): string {
-      return this.currentSong?.artist ?? ''
+      if (this.currentSong) return this.currentSong.artist ?? ''
+      // Radio: the artist half of the ICY title drives the Fanart.tv backdrop
+      // exactly as a song's artist does — the currentArtist watcher calls
+      // loadArtistBackground. The title is "Artist - Track"; the track is dropped.
+      const title = this.radioNowPlaying
+      if (this.playbackStore.radioStation && title) return title.split(' - ')[0]?.trim() ?? ''
+      return ''
     },
     fanartEnabled(): boolean {
       return useFanartStore().enabled
@@ -582,6 +588,17 @@ export default {
       const station = this.playbackStore.radioStation
       if (!station?.homePageUrl && !station?.favicon) return null
       return radioFaviconRequest(station.homePageUrl ?? '', 512, station.favicon ?? '')
+    },
+    /** The current radio track's embedded cover — the station's ICY StreamUrl,
+     * proxied by connect — absolute and token-authed so it can load as an
+     * <img>, or null. Offered to the artwork in place of the station logo;
+     * see hostSource.ts. */
+    radioLogoUrl(): string | null {
+      return radioCoverSource(
+        this.radioMeta.coverUrl,
+        this.authStore.connectUrl,
+        this.authStore.connectToken,
+      )
     },
     colorTriplet(): string {
       return this.extractedColor ?? themeAccent.value

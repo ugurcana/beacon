@@ -33,6 +33,12 @@ export default {
       type: String as PropType<string | null>,
       default: null,
     },
+    // Also for parity: the host renders a ready URL through CoverArt's
+    // `imageUrl`, a guest through `src` — both carry the same value.
+    imageUrl: {
+      type: String as PropType<string | null>,
+      default: null,
+    },
     radioFavicon: {
       type: Object as PropType<unknown>,
       default: null,

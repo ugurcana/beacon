@@ -433,7 +433,8 @@ class TestRadioStreamIcy:
                 f"/stream/radio/{radio_playing.session_id}", headers={"Icy-MetaData": "1"}
             )
 
-        demuxer = IcyDemuxer(4, (titles := []).append)
+        titles: list[str] = []
+        demuxer = IcyDemuxer(4, lambda title, _cover: titles.append(title))
         assert demuxer.feed(r.content) == b"0123456789ab"
         # strip_pulse: what goes out carries core/icy_metadata.py's invisible
         # pulse mark on alternating windows (pulsed_title(), which has its own
@@ -474,7 +475,7 @@ class TestRadioStreamIcy:
             )
 
         assert r.headers["icy-metaint"] == "4"
-        demuxer = IcyDemuxer(4, lambda _: None)
+        demuxer = IcyDemuxer(4, lambda _title, _cover: None)
         assert demuxer.feed(r.content) == b"relayed-data"
 
     def test_does_not_record_an_injection_by_default(self, client, radio_playing, monkeypatch):

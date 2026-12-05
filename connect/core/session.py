@@ -154,6 +154,9 @@ class SessionState:
         # background task reading it off the stream - see
         # start_radio_metadata_watch()/stop_radio_metadata_watch() below.
         self.radio_title: str | None = None
+        # Per-track cover from the station's ICY StreamUrl, shown as the
+        # radio now-playing album art; None when the station sends none.
+        self.radio_cover_url: str | None = None
         # What the station itself declares it broadcasts at, in kbps, or
         # None for one that declares nothing usable — read once per
         # connection out of the `icy-br` response header, by whichever of
@@ -323,6 +326,7 @@ class SessionState:
         # made this look like a display bug in one place only.
         if self.radio_relay is None:
             self.radio_title = None
+            self.radio_cover_url = None
             self.radio_bitrate = None
             self.radio_codec = None
 
@@ -433,7 +437,7 @@ class SessionState:
         self.radio_title_history.move_to_end(url)
         return history
 
-    def _set_radio_title(self, title: str) -> None:
+    def _set_radio_title(self, title: str, cover_url: str | None = None) -> None:
         """Both readers land here — see start_radio_metadata_watch() and
         start_radio_relay(), which hand this same callback over.
 
@@ -442,11 +446,15 @@ class SessionState:
         title rather than leaving the previous one is deliberate — the
         previous song is genuinely no longer playing, and the frontend
         renders a station with no title as just its name, which is what an
-        ad break should look like on a lock screen."""
+        ad break should look like on a lock screen.
+
+        The cover travels with the title and is cleared the same way."""
         if radio_ads.looks_like_advert(title):
             self.radio_title = None
+            self.radio_cover_url = None
             return
         self.radio_title = title
+        self.radio_cover_url = cover_url
         self._record_radio_title(title)
 
     def _set_radio_stream_info(self, bitrate: int | None, codec: str | None) -> None:
@@ -606,6 +614,7 @@ class SessionState:
         # lives here as well as there, rather than only there - this is the
         # half of it that runs when a relay *is* what was reporting.
         self.radio_title = None
+        self.radio_cover_url = None
         self.radio_bitrate = None
         self.radio_codec = None
         self.radio_icy_pending_injection = None

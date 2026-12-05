@@ -18,9 +18,21 @@ def _icy_block(audio: bytes, title: str | None) -> bytes:
     real stream's silent majority of blocks."""
     if title is None:
         return audio + b"\x00"
-    text = f"StreamTitle='{title}';".encode()
-    padded_len = -(-len(text) // 16) * 16  # round up to the next multiple of 16
-    return audio + bytes([padded_len // 16]) + text.ljust(padded_len, b"\x00")
+    return _raw_icy_block(audio, f"StreamTitle='{title}';")
+
+
+def _raw_icy_block(audio: bytes, text: str) -> bytes:
+    """The same, for a metadata block carrying arbitrary text — a station
+    can put more than one field in it (StreamTitle plus StreamUrl)."""
+    encoded = text.encode()
+    padded_len = -(-len(encoded) // 16) * 16  # round up to the next multiple of 16
+    return audio + bytes([padded_len // 16]) + encoded.ljust(padded_len, b"\x00")
+
+
+def _titles_into(sink: list[str]):
+    """IcyDemuxer reports (title, cover_url); these tests only care about
+    the title, so the cover is dropped."""
+    return lambda title, _cover: sink.append(title)
 
 
 def _mock_stream(headers: dict, chunks: list[bytes]):
@@ -51,7 +63,7 @@ class TestIcyDemuxer:
 
     def test_returns_the_audio_bytes_and_reports_the_title(self):
         metaint = 8
-        block = icy_mod.IcyDemuxer(metaint, (titles := []).append)
+        block = icy_mod.IcyDemuxer(metaint, _titles_into(titles := []))
 
         audio = block.feed(_icy_block(b"a" * metaint, "Artist - Track"))
 
@@ -61,7 +73,7 @@ class TestIcyDemuxer:
     def test_holds_back_audio_until_a_split_metadata_block_completes(self):
         metaint = 8
         titles = []
-        demuxer = icy_mod.IcyDemuxer(metaint, titles.append)
+        demuxer = icy_mod.IcyDemuxer(metaint, _titles_into(titles))
         whole = _icy_block(b"a" * metaint, "Artist - Track")
         first_half, second_half = whole[:10], whole[10:]
 
@@ -74,7 +86,7 @@ class TestIcyDemuxer:
 
     def test_passes_through_audio_across_several_silent_blocks(self):
         metaint = 4
-        demuxer = icy_mod.IcyDemuxer(metaint, lambda _: None)
+        demuxer = icy_mod.IcyDemuxer(metaint, lambda _title, _cover: None)
         chunk = (
             _icy_block(b"a" * metaint, None)
             + _icy_block(b"b" * metaint, None)
@@ -87,11 +99,33 @@ class TestIcyDemuxer:
 
     def test_never_calls_back_for_a_zero_length_metadata_block(self):
         metaint = 4
-        demuxer = icy_mod.IcyDemuxer(metaint, (titles := []).append)
+        demuxer = icy_mod.IcyDemuxer(metaint, _titles_into(titles := []))
 
         demuxer.feed(_icy_block(b"x" * metaint, None))
 
         assert titles == []
+
+    def test_reports_the_cover_url_from_a_stream_url_field(self):
+        metaint = 8
+        seen = []
+        demuxer = icy_mod.IcyDemuxer(metaint, lambda title, cover: seen.append((title, cover)))
+        text = (
+            "StreamTitle='Talking Heads - What A Day That Was';"
+            "StreamUrl='https://cdn.example/c.jpg';"
+        )
+
+        demuxer.feed(_raw_icy_block(b"a" * metaint, text))
+
+        assert seen == [("Talking Heads - What A Day That Was", "https://cdn.example/c.jpg")]
+
+    def test_reports_no_cover_when_the_block_has_no_stream_url(self):
+        metaint = 8
+        seen = []
+        demuxer = icy_mod.IcyDemuxer(metaint, lambda title, cover: seen.append((title, cover)))
+
+        demuxer.feed(_icy_block(b"a" * metaint, "Talking Heads - What A Day That Was"))
+
+        assert seen == [("Talking Heads - What A Day That Was", None)]
 
 
 class TestIcyMuxer:
@@ -168,7 +202,7 @@ class TestIcyMuxer:
 
         muxed = b"".join(muxer.feed(chunk) for chunk in source)
 
-        demuxer = icy_mod.IcyDemuxer(metaint, (seen := []).append)
+        demuxer = icy_mod.IcyDemuxer(metaint, _titles_into(seen := []))
         audio = demuxer.feed(muxed)
 
         assert audio == b"".join(source)
@@ -261,7 +295,7 @@ class TestCleanStreamTitle:
         watch, the relay, and the title IcyMuxer mirrors back out to a
         device - gets the same cleaned text without doing it itself."""
         metaint = 8
-        demuxer = icy_mod.IcyDemuxer(metaint, (titles := []).append)
+        demuxer = icy_mod.IcyDemuxer(metaint, _titles_into(titles := []))
 
         demuxer.feed(_icy_block(b"a" * metaint, 'Fun. - text="We Are Young" song_spot="M"'))
 
@@ -311,7 +345,7 @@ class TestWatchOnce:
         reported = []
         with patch.object(icy_mod._client, "stream", stream):
             await icy_mod._watch_once(
-                "http://station", lambda _: None, lambda *a: reported.append(a)
+                "http://station", lambda _title, _cover: None, lambda *a: reported.append(a)
             )
         assert reported == [(320, "MP3")]
 
@@ -323,7 +357,7 @@ class TestWatchOnce:
         reported = []
         with patch.object(icy_mod._client, "stream", stream):
             worth_retrying = await icy_mod._watch_once(
-                "http://station", lambda _: None, lambda *a: reported.append(a)
+                "http://station", lambda _title, _cover: None, lambda *a: reported.append(a)
             )
         assert worth_retrying is False
         assert reported == [(128, "AAC")]
@@ -336,7 +370,7 @@ class TestWatchOnce:
         reported = []
         with patch.object(icy_mod._client, "stream", stream):
             await icy_mod._watch_once(
-                "http://station", lambda _: None, lambda *a: reported.append(a)
+                "http://station", lambda _title, _cover: None, lambda *a: reported.append(a)
             )
         assert reported == [(None, None)]
 
@@ -344,7 +378,7 @@ class TestWatchOnce:
         stream = _mock_stream({}, [b"whatever"])
         titles = []
         with patch.object(icy_mod._client, "stream", stream):
-            worth_retrying = await icy_mod._watch_once("http://station", titles.append)
+            worth_retrying = await icy_mod._watch_once("http://station", _titles_into(titles))
         assert worth_retrying is False
         assert titles == []
 
@@ -354,7 +388,7 @@ class TestWatchOnce:
         stream = _mock_stream({"icy-metaint": str(metaint)}, [chunk])
         titles = []
         with patch.object(icy_mod._client, "stream", stream):
-            worth_retrying = await icy_mod._watch_once("http://station", titles.append)
+            worth_retrying = await icy_mod._watch_once("http://station", _titles_into(titles))
         assert worth_retrying is True
         assert titles == ["Artist - Track"]
 
@@ -375,7 +409,7 @@ class TestWatchOnce:
         stream = _mock_stream({"icy-metaint": str(metaint)}, chunks)
         titles = []
         with patch.object(icy_mod._client, "stream", stream):
-            await icy_mod._watch_once("http://station", titles.append)
+            await icy_mod._watch_once("http://station", _titles_into(titles))
         assert titles == ["Song One", "Song Two"]
 
     async def test_reassembles_a_metadata_block_split_across_network_chunks(self):
@@ -388,7 +422,7 @@ class TestWatchOnce:
         stream = _mock_stream({"icy-metaint": str(metaint)}, [block[:split_at], block[split_at:]])
         titles = []
         with patch.object(icy_mod._client, "stream", stream):
-            await icy_mod._watch_once("http://station", titles.append)
+            await icy_mod._watch_once("http://station", _titles_into(titles))
         assert titles == ["Split Title"]
 
     async def test_ignores_a_blank_title(self):
@@ -397,7 +431,7 @@ class TestWatchOnce:
         stream = _mock_stream({"icy-metaint": str(metaint)}, [chunk])
         titles = []
         with patch.object(icy_mod._client, "stream", stream):
-            await icy_mod._watch_once("http://station", titles.append)
+            await icy_mod._watch_once("http://station", _titles_into(titles))
         assert titles == []
 
 
@@ -408,7 +442,7 @@ class TestWatch:
             patch.object(icy_mod._client, "stream", stream),
             patch.object(icy_mod.asyncio, "sleep") as mock_sleep,
         ):
-            await icy_mod.watch("http://station", lambda t: None)
+            await icy_mod.watch("http://station", lambda t, _c: None)
         mock_sleep.assert_not_called()
 
     async def test_reconnects_after_a_drop_and_keeps_reporting_titles(self):
@@ -450,7 +484,7 @@ class TestWatch:
             patch.object(icy_mod.asyncio, "sleep", fake_sleep),
         ):
             try:
-                await icy_mod.watch("http://station", titles.append)
+                await icy_mod.watch("http://station", _titles_into(titles))
             except _StopTest:
                 pass
 
@@ -482,7 +516,7 @@ class TestWatch:
         titles = []
         async with client:
             with patch.object(icy_mod, "_client", client):
-                await icy_mod._watch_once("http://balancer/stream", titles.append)
+                await icy_mod._watch_once("http://balancer/stream", _titles_into(titles))
 
         assert titles == ["Artist - Track"]
 
@@ -521,7 +555,7 @@ class TestWatchFailureHandling:
             patch.object(icy_mod.asyncio, "sleep", fake_sleep),
         ):
             try:
-                await icy_mod.watch("http://station", lambda t: None)
+                await icy_mod.watch("http://station", lambda t, _c: None)
             except _StopTest:
                 pass
         return delays

@@ -1589,6 +1589,7 @@ def test_radio_metadata_returns_the_sessions_current_title(client, default_sessi
     assert r.json() == {
         "url": None,
         "title": "Artist - Track",
+        "cover_url": None,
         "history": [],
         "bitrate": None,
         "codec": None,
@@ -1635,12 +1636,41 @@ def test_radio_metadata_reports_what_the_station_broadcasts(client, default_sess
     assert r.json()["codec"] == "MP3"
 
 
+def test_radio_metadata_reports_a_cover_path_when_the_station_sent_one(client, default_session):
+    default_session.radio_cover_url = "https://cdn.example/c.jpg"
+
+    body = client.get("/radio-metadata").json()
+
+    assert body["cover_url"].startswith("/radio-metadata/cover")
+
+
+def test_radio_metadata_has_no_cover_path_without_a_station_cover(client, default_session):
+    assert client.get("/radio-metadata").json()["cover_url"] is None
+
+
+def test_radio_metadata_cover_404s_without_a_cover(client, default_session):
+    assert client.get("/radio-metadata/cover").status_code == 404
+
+
+def test_radio_metadata_cover_proxies_the_stations_image(client, default_session):
+    default_session.radio_cover_url = "https://cdn.example/c.jpg"
+    response = _fake_get_response(content_type="image/jpeg")
+
+    with patch.object(radio_mod._client, "get", AsyncMock(return_value=response)) as get:
+        r = client.get("/radio-metadata/cover")
+
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/jpeg"
+    get.assert_awaited_once_with("https://cdn.example/c.jpg")
+
+
 def test_radio_metadata_returns_null_before_anything_has_been_seen(client, default_session):
     r = client.get("/radio-metadata")
     assert r.status_code == 200
     assert r.json() == {
         "url": None,
         "title": None,
+        "cover_url": None,
         "history": [],
         "bitrate": None,
         "codec": None,
@@ -1966,6 +1996,31 @@ def test_an_advert_clears_the_now_playing_line_rather_than_showing_itself(defaul
     default_session._set_radio_title("vodafone.de - Ein bisschen Verbraucherinformationen ...")
 
     assert default_session.radio_title is None
+
+
+def test_setting_a_radio_title_stores_its_cover(default_session):
+    default_session._set_radio_title("A - B", "https://x/c.jpg")
+
+    assert default_session.radio_title == "A - B"
+    assert default_session.radio_cover_url == "https://x/c.jpg"
+
+
+def test_a_title_without_a_cover_clears_the_previous_one(default_session):
+    default_session._set_radio_title("A - B", "https://x/c.jpg")
+
+    default_session._set_radio_title("C - D")
+
+    assert default_session.radio_title == "C - D"
+    assert default_session.radio_cover_url is None
+
+
+def test_an_advert_clears_the_cover_too(default_session):
+    default_session._set_radio_title("A - B", "https://x/c.jpg")
+
+    default_session._set_radio_title("vodafone.de - Ein bisschen Verbraucherinformationen ...")
+
+    assert default_session.radio_title is None
+    assert default_session.radio_cover_url is None
 
 
 def test_advertising_stored_before_the_rule_existed_is_dropped_on_load(default_session):

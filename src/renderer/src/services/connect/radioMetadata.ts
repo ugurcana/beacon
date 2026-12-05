@@ -51,6 +51,12 @@ export interface RadioMetadata {
    * a missing match, is what a caller acts on. */
   url: string | null
   title: string | null
+  /** A connect path for the current track's cover, from the station's
+   * non-standard ICY StreamUrl (see connect/routes/radio.py); null when the
+   * station sent none. Shown as the radio artwork in place of the station
+   * logo — made absolute and token-authed by radioCoverSource(), since it
+   * loads as an <img> and /radio-metadata/cover is behind the connect token. */
+  coverUrl: string | null
   /** What this station has played, newest first. Built by the backend
    * rather than accumulated here from these very answers: the poll runs
    * every 8s and only while pollGate.ts allows it at all, so a locally
@@ -97,6 +103,7 @@ export async function fetchRadioMetadata(since?: number): Promise<RadioMetadata>
   const query = since === undefined ? '' : `?since=${encodeURIComponent(since)}`
   const response = await fetchConnect<RadioMetadata>(`/radio-metadata${query}`)
   const raw = response as RadioMetadata & {
+    cover_url?: string | null
     relay_bitrate?: number | null
     relay_reason?: string | null
     relay_content_type?: string | null
@@ -104,6 +111,7 @@ export async function fetchRadioMetadata(since?: number): Promise<RadioMetadata>
   return {
     url: response.url ?? null,
     title: response.title ?? null,
+    coverUrl: raw.cover_url ?? null,
     history: response.history ?? [],
     bitrate: response.bitrate ?? null,
     codec: response.codec ?? null,
@@ -111,6 +119,19 @@ export async function fetchRadioMetadata(since?: number): Promise<RadioMetadata>
     relayReason: raw.relay_reason ?? null,
     relayContentType: raw.relay_content_type ?? null,
   }
+}
+
+/** A RadioMetadata.coverUrl (a connect path, or null) made into an absolute,
+ * token-authed URL an <img> can load, or null. connect's /radio-metadata/cover
+ * is behind the connect token, which it also accepts as a `?token=` query (the
+ * same way /events does), since an <img> cannot send the header. */
+export function radioCoverSource(
+  coverPath: string | null,
+  connectUrl: string,
+  connectToken: string,
+): string | null {
+  if (!coverPath) return null
+  return `${connectUrl}${coverPath}&token=${encodeURIComponent(connectToken)}`
 }
 
 export interface RadioTitleHistoryPage {
