@@ -2,7 +2,7 @@
 import type { ReplayGainMode } from '@/services/replayGain'
 import type { LocalStreamPlan, StreamQuality } from '@/services/streamQuality'
 import type { MixTransition } from '@/services/connect/types'
-import type { RadioStation, Song } from '@/types/library'
+import type { RadioGroup, RadioStation, Song } from '@/types/library'
 import type { RepeatMode } from '@/services/playback/types'
 
 /** The queue's key positions a song can be sent to - see moveInQueue(). */
@@ -76,6 +76,10 @@ export interface PlaybackState {
    */
   activeLocalStream: LocalStreamPlan | null
   radioStation: RadioStation | null
+  /** The group the playing station belongs to, while it is played as one.
+   * Null for a single station — and staying null is what keeps next/previous
+   * doing nothing there, as they always have. */
+  radioGroup: RadioGroup | null
   /** True only while casting radio to a Chromecast/DLNA target whose own
    * position hasn't shown real movement yet — see connect/core/
    * radio_position.py. Drives the "still buffering" state on the seek

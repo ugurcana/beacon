@@ -35,6 +35,7 @@ export interface PlaybackGetters {
   readonly incomingTransition: MixTransition | null
   readonly hasNext: boolean
   readonly hasPrevious: boolean
+  readonly radioGroupActive: boolean
   readonly isCasting: boolean
   readonly replayGainMultiplier: number
   readonly castQualityPayload: ReturnType<typeof buildCastQualityPayload>

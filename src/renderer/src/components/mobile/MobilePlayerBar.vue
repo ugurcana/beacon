@@ -43,7 +43,7 @@
         }}
       </div>
       <div v-if="isRadio" class="text-body-small text-medium-emphasis">
-        {{ radioMeta.nowPlaying ? radioStationName : '' }}
+        {{ radioSecondaryLine }}
       </div>
       <artist-credit
         v-else
@@ -60,7 +60,7 @@
     <v-btn
       icon="mdi-skip-previous"
       variant="text"
-      :disabled="isRadio || !currentSong"
+      :disabled="!hasPlayable || (isRadio && !playbackStore.radioGroupActive)"
       @click.stop="playbackStore.playPrevious()"
     />
     <v-btn
@@ -75,7 +75,7 @@
     <v-btn
       icon="mdi-skip-next"
       variant="text"
-      :disabled="isRadio || !playbackStore.hasNext"
+      :disabled="(isRadio && !playbackStore.radioGroupActive) || !playbackStore.hasNext"
       @click.stop="playbackStore.playNext()"
     />
   </v-footer>
@@ -118,6 +118,18 @@ export default {
     },
     radioStationName(): string {
       return this.playbackStore.radioStation?.name ?? ''
+    },
+    /** The same swap SongInfo.vue makes: with an ICY tag the station is the
+     * secondary line; without one the station is already on top, and a
+     * playing group's name fills the line instead. */
+    radioSecondaryLine(): string {
+      const group = this.playbackStore.radioGroup
+      if (!this.radioMeta.nowPlaying) {
+        return group ? this.$t('radio.groupLine', { name: group.name }) : ''
+      }
+      return group
+        ? this.$t('radio.stationAndGroup', { station: this.radioStationName, group: group.name })
+        : this.radioStationName
     },
     radioFavicon(): RadioFaviconRequest | null {
       const station = this.playbackStore.radioStation

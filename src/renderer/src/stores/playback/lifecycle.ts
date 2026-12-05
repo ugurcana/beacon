@@ -376,6 +376,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     this.originalQueue = saved.originalQueue
     this.currentIndex = saved.currentIndex
     this.radioStation = saved.radioStation
+    this.radioGroup = saved.radioGroup ?? null
     this.shuffle = saved.shuffle
     this.repeatMode = saved.repeatMode
     this.volume = saved.volume
@@ -423,6 +424,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       originalQueue: this.originalQueue,
       currentIndex: this.currentIndex,
       radioStation: this.radioStation,
+      radioGroup: this.radioGroup,
       shuffle: this.shuffle,
       repeatMode: this.repeatMode,
       volume: this.volume,

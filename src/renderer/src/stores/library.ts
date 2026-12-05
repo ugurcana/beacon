@@ -1464,6 +1464,12 @@ export const useLibraryStore = defineStore('library', {
       await this.withLoading(async () => {
         await this.client().deleteInternetRadioStation(id)
         this.radioStations = this.radioStations.filter((r) => r.id !== id)
+        // A group names stations by their saved ids, so it has to forget a
+        // deleted one too. Imported here rather than at the top: the groups
+        // store reaches the account-sync client, which reaches auth and
+        // playback, which already import this store.
+        const { useRadioGroupsStore } = await import('./radioGroups')
+        useRadioGroupsStore().forgetStation(id)
       })
     },
   },

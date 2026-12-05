@@ -9,7 +9,7 @@
  * Callers: the store itself (restoreFromStorage()/persistNow()) and
  * stores/auth.ts's logout, which clears the snapshot. */
 
-import type { RadioStation, Song } from '@/types/library'
+import type { RadioGroup, RadioStation, Song } from '@/types/library'
 import type { ReplayGainMode } from '@/services/replayGain'
 import { accountScopedKey } from '@/services/accountKey'
 import type { RepeatMode } from './types'
@@ -25,6 +25,10 @@ export interface PersistedPlaybackState {
   originalQueue: Song[]
   currentIndex: number
   radioStation: RadioStation | null
+  /** The group a restored station was playing in, so a reload carries on
+   * round-robin rather than dropping back to a single station. Absent in
+   * snapshots from before groups existed. */
+  radioGroup?: RadioGroup | null
   shuffle: boolean
   repeatMode: RepeatMode
   volume: number

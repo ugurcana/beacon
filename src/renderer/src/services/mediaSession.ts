@@ -74,7 +74,12 @@ function updateMetadata(): void {
   // widget surfaces this whole service targets would show for a song,
   // since a station has no artist field of its own to put there instead.
   const nowPlaying = radio ? useRadioMetadataStore().nowPlaying : null
-  const key = song ? `song:${song.id}` : radio ? `radio:${radio.name}:${nowPlaying ?? ''}` : null
+  const group = playback.radioGroup
+  const key = song
+    ? `song:${song.id}`
+    : radio
+      ? `radio:${radio.name}:${nowPlaying ?? ''}:${group?.name ?? ''}`
+      : null
   if (key === lastMetadataKey) return
   lastMetadataKey = key
 
@@ -96,7 +101,7 @@ function updateMetadata(): void {
   navigator.mediaSession.metadata = new MediaMetadata({
     title: song?.title ?? radio?.name ?? '',
     artist: song?.artist ?? nowPlaying ?? '',
-    album: song?.album ?? '',
+    album: song?.album ?? group?.name ?? '',
     artwork,
   })
 }
@@ -156,7 +161,9 @@ function updatePositionState(): void {
  * position tick, and re-registering three handlers that many times a second
  * is work for nothing. */
 function updateQueueHandlers(): void {
-  const wanted = usePlaybackStore().radioStation == null
+  // A group is the one kind of radio with somewhere for next/previous to go
+  // — see the playback store's own hasNext/hasPrevious.
+  const wanted = usePlaybackStore().radioGroupActive || usePlaybackStore().radioStation == null
   if (wanted === lastQueueHandlersSet) return
   lastQueueHandlersSet = wanted
   setQueueHandlers(wanted)

@@ -1380,6 +1380,123 @@ describe('playback transport', () => {
     })
   })
 
+  describe('radio groups', () => {
+    const stations = ['a', 'b', 'c'].map((id) => ({
+      id,
+      name: `Station ${id}`,
+      streamUrl: `https://stream.example/${id}`,
+      homePageUrl: null,
+    }))
+    const group = {
+      id: 'g1',
+      name: 'Mood',
+      stationIds: ['a', 'b', 'c'],
+      lastStationId: null as string | null,
+    }
+
+    beforeEach(() => {
+      useLibraryStore().radioStations = stations.map((station) => ({ ...station }))
+    })
+
+    it('starts from the group’s first station', async () => {
+      const playback = usePlaybackStore()
+
+      await playback.playRadioGroup(group)
+
+      expect(playback.radioStation?.id).toBe('a')
+      expect(playback.radioGroup?.id).toBe('g1')
+    })
+
+    it('starts from the station it was last played on', async () => {
+      const playback = usePlaybackStore()
+
+      await playback.playRadioGroup({ ...group, lastStationId: 'b' })
+
+      expect(playback.radioStation?.id).toBe('b')
+    })
+
+    it('next wraps forward through the group and round to its first station', async () => {
+      const playback = usePlaybackStore()
+      await playback.playRadioGroup(group)
+
+      await playback.playNext()
+      expect(playback.radioStation?.id).toBe('b')
+      await playback.playNext()
+      expect(playback.radioStation?.id).toBe('c')
+      await playback.playNext()
+      expect(playback.radioStation?.id).toBe('a')
+    })
+
+    it('previous wraps backward through the group and round to its last station', async () => {
+      const playback = usePlaybackStore()
+      await playback.playRadioGroup(group)
+
+      // From the first station, going back lands on the last one.
+      await playback.playPrevious()
+      expect(playback.radioStation?.id).toBe('c')
+      await playback.playPrevious()
+      expect(playback.radioStation?.id).toBe('b')
+    })
+
+    it('a group of one stays on its only station in both directions', async () => {
+      const playback = usePlaybackStore()
+      const single = { ...group, stationIds: ['a'] }
+      await playback.playRadioGroup(single)
+
+      await playback.playNext()
+      expect(playback.radioStation?.id).toBe('a')
+      await playback.playPrevious()
+      expect(playback.radioStation?.id).toBe('a')
+    })
+
+    it('starting a single station leaves group mode', async () => {
+      const playback = usePlaybackStore()
+      await playback.playRadioGroup(group)
+
+      await playback.playRadioStation(stations[1]!)
+
+      expect(playback.radioStation?.id).toBe('b')
+      expect(playback.radioGroup).toBeNull()
+    })
+
+    it('starting a song leaves group mode', async () => {
+      const playback = usePlaybackStore()
+      stubLibraryClient()
+      await playback.playRadioGroup(group)
+
+      await playback.playSongList([makeSong('one')], 0)
+
+      expect(playback.radioStation).toBeNull()
+      expect(playback.radioGroup).toBeNull()
+    })
+
+    it('starting another group replaces the first one', async () => {
+      const playback = usePlaybackStore()
+      await playback.playRadioGroup(group)
+      const other = { ...group, id: 'g2', name: 'Jazz', stationIds: ['b', 'c'] }
+
+      await playback.playRadioGroup(other)
+
+      expect(playback.radioStation?.id).toBe('b')
+      expect(playback.radioGroup?.id).toBe('g2')
+    })
+
+    it('reports that there is somewhere to skip only while a group plays', async () => {
+      const playback = usePlaybackStore()
+      await playback.playRadioGroup(group)
+
+      expect(playback.radioGroupActive).toBe(true)
+      expect(playback.hasNext).toBe(true)
+      expect(playback.hasPrevious).toBe(true)
+
+      playback.radioGroup = null
+
+      expect(playback.radioGroupActive).toBe(false)
+      expect(playback.hasNext).toBe(false)
+      expect(playback.hasPrevious).toBe(false)
+    })
+  })
+
   describe('volume and ReplayGain', () => {
     it('keeps the stored volume and the element in step', () => {
       const playback = usePlaybackStore()

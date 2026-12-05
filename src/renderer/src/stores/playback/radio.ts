@@ -8,8 +8,14 @@ import { useRadioMetadataStore } from '../radioMetadata'
 import { useAudioMuseStore } from '../audiomuse'
 import { sonicMix, sonicMood, sonicTheme, type SonicMixRequest } from '@/services/connect/audiomuse'
 import * as connectPlayback from '@/services/connect/playback'
-import type { Artist, RadioStation, Song } from '@/types/library'
+import type { Artist, RadioGroup, RadioStation, Song } from '@/types/library'
 import { getLocalMix } from '@/services/playback/localMix'
+import {
+  groupStartStationId,
+  groupStations,
+  nextGroupStationId,
+} from '@/services/library/radioGroups'
+import { useRadioGroupsStore } from '../radioGroups'
 import { startRadioMetadataWatch, stopRadioMetadataWatch } from '@/services/connect/radioMetadata'
 import {
   localRadioStreamUrl,
@@ -28,7 +34,9 @@ export interface RadioActions {
   startDiscoveryRadio(song: Song): Promise<void>
   startMoodMix(mood: string): Promise<void>
   startThemeMix(theme: string): Promise<void>
-  playRadioStation(station: RadioStation): Promise<void>
+  playRadioStation(station: RadioStation, group?: RadioGroup | null): Promise<void>
+  playRadioGroup(group: RadioGroup): Promise<void>
+  stepRadioGroup(delta: 1 | -1): Promise<void>
   leaveRadio(): void
   startLocalRadio(streamUrl: string): void
   reconnectRadio(): void
@@ -144,7 +152,7 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
     await this.playSongList(songs, 0, true, true)
   },
 
-  async playRadioStation(station: RadioStation): Promise<void> {
+  async playRadioStation(station: RadioStation, group: RadioGroup | null = null): Promise<void> {
     const connect = useConnectStore()
     // A station published as a .m3u/.pls names where its audio really is
     // rather than being it (see services/connect/radio.ts) — resolved
@@ -163,6 +171,10 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
     // double-counts). Silent for a station Beacon has no Radio Browser
     // id for, which is most of them.
     this.preview = null
+    // A station started on its own ends group mode; one started by the
+    // group's own next/previous carries that group with it. This is the one
+    // line that decides which, so every caller gets it right by default.
+    this.radioGroup = group
     const browserId = radioBrowserIdFor(station.streamUrl)
     if (browserId) registerRadioBrowserClick(browserId)
 
@@ -226,7 +238,40 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
     // stream), and this is what gets the station's log on screen without
     // waiting out an 8s interval on top of that.
     useRadioMetadataStore().startCatchup()
+    if (group) {
+      // Remembering belongs to the group's current copy, not the one the
+      // caller happened to hold when it asked to play.
+      const groups = useRadioGroupsStore()
+      groups.rememberPlayed(group.id, station.id)
+      this.radioGroup = groups.byId(group.id) ?? group
+    }
     this.isPlaying = true
+  },
+
+  /** Plays a group from the station it was last left on (or its first one).
+   * An empty group has nothing to start — its Play button is disabled, and
+   * this stays a no-op for any other caller. */
+  async playRadioGroup(group: RadioGroup): Promise<void> {
+    const stations = groupStations(group, useLibraryStore().radioStations)
+    if (stations.length === 0) return
+    const ids = stations.map((station) => station.id)
+    const startId = groupStartStationId({ ...group, stationIds: ids })
+    const station = stations.find((entry) => entry.id === startId) ?? stations[0]!
+    await this.playRadioStation(station, group)
+  },
+
+  /** Next/previous while a group plays: one station round the list, wrapping
+   * at both ends. The only radio path that moves at all — without a group,
+   * next and previous still do nothing (see playNext()/playPrevious()). */
+  async stepRadioGroup(delta: 1 | -1): Promise<void> {
+    const group = this.radioGroup
+    if (!group) return
+    const stations = groupStations(group, useLibraryStore().radioStations)
+    if (stations.length === 0) return
+    const ids = stations.map((station) => station.id)
+    const nextId = nextGroupStationId(ids, this.radioStation?.id ?? null, delta)
+    const station = stations.find((entry) => entry.id === nextId)
+    if (station) await this.playRadioStation(station, group)
   },
 
   /** Drops whatever radio state is set, if any — the station itself, its
@@ -240,9 +285,10 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
    * which replaces the engine's source (or connect's dispatch) on its
    * own a moment later. */
   leaveRadio(): void {
-    if (!this.radioStation) return
+    if (!this.radioStation && !this.radioGroup) return
     stopRadioMetadataWatch()
     this.radioStation = null
+    this.radioGroup = null
     useRadioMetadataStore().reset()
     this.radioConnectionLost = false
     this.radioBuffering = false

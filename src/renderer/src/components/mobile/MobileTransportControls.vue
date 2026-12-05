@@ -2,7 +2,8 @@
   <div class="mobile-transport" :class="{ 'mobile-transport--essential': essential }">
     <!-- Queue-shaped controls are disabled on radio for the same reason as
      - CenterControls.vue's identical gating — see its own comment: a live
-     - stream has no queue for shuffle/repeat/prev/next to act on. -->
+     - stream has no queue for shuffle/repeat/prev/next to act on. Previous
+     - and next stay live while a group plays. -->
     <div class="mobile-transport__row">
       <div class="mobile-transport__row-side">
         <!-- The phone's only Autoplay switch: PlayerBar.vue's own copy is
@@ -32,7 +33,7 @@
           icon="mdi-skip-previous"
           variant="text"
           density="comfortable"
-          :disabled="isRadio || !hasPlayable"
+          :disabled="!hasPlayable || (isRadio && !playbackStore.radioGroupActive)"
           @click="playbackStore.playPrevious()"
         />
       </div>
@@ -50,7 +51,9 @@
           icon="mdi-skip-next"
           variant="text"
           density="comfortable"
-          :disabled="isRadio || !hasPlayable || !playbackStore.hasNext"
+          :disabled="
+            !hasPlayable || (isRadio && !playbackStore.radioGroupActive) || !playbackStore.hasNext
+          "
           @click="playbackStore.playNext()"
         />
         <v-btn

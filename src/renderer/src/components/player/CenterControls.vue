@@ -3,8 +3,8 @@
    - station is playing: there is no queue behind it (see the playback
    - store's own early returns in playNext()/playPrevious()/
    - toggleShuffle()), so these buttons could only ever look pressable and
-   - then do nothing. Play/pause is the one transport control a live
-   - stream genuinely has. -->
+   - then do nothing. The exception is previous/next while a *group* is
+   - playing — it has its own ordered stations to step through. -->
   <div class="center-controls">
     <v-btn
       icon="mdi-shuffle"
@@ -20,7 +20,7 @@
       icon="mdi-skip-previous"
       variant="text"
       density="comfortable"
-      :disabled="isRadio || !hasPlayable"
+      :disabled="!hasPlayable || (isRadio && !playbackStore.radioGroupActive)"
       :title="titles.previous"
       :aria-label="titles.previous"
       @click="playbackStore.playPrevious()"
@@ -41,7 +41,9 @@
       icon="mdi-skip-next"
       variant="text"
       density="comfortable"
-      :disabled="isRadio || !hasPlayable || !playbackStore.hasNext"
+      :disabled="
+        !hasPlayable || (isRadio && !playbackStore.radioGroupActive) || !playbackStore.hasNext
+      "
       :title="titles.next"
       :aria-label="titles.next"
       @click="playbackStore.playNext()"

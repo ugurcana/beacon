@@ -398,6 +398,45 @@ def test_start_radio_metadata_watch_starts_a_cancellable_background_task():
     asyncio.run(run())
 
 
+def test_start_radio_relay_stops_a_running_metadata_watch():
+    """Switching "play radio straight from the station" off mid-station used
+    to leave the title-only watch connected: direct mode starts one, and the
+    relay that takes over reads the same titles itself. It reconnects on its
+    own, so nothing else was ever going to stop it. The relay's own first
+    title must survive the hand-over — stop_radio_metadata_watch() only clears
+    it when no relay is reporting (see its own comment)."""
+    from unittest.mock import patch
+
+    from core.session import SessionState
+
+    class FakeRelay:
+        def __init__(self, url, _content_type, on_title_change, *_args, **_kwargs):
+            self.url = url
+            self._on_title_change = on_title_change
+
+        async def start(self):
+            # The relay's own first title, already in hand when the old watch
+            # is stopped right afterwards.
+            self._on_title_change("New Artist - New Track")
+
+        async def stop(self):
+            pass
+
+    async def run():
+        session = SessionState("s")
+        with patch("core.session.icy_metadata.watch", new=_hang_forever):
+            session.start_radio_metadata_watch("http://station/a")
+            task = session._radio_metadata_task
+            with patch("core.session.RadioRelay", FakeRelay):
+                await session.start_radio_relay("http://station/a", "audio/mpeg")
+
+            assert session._radio_metadata_task is None
+            assert task.cancelled() or task.cancelling()
+            assert session.radio_title == "New Artist - New Track"
+
+    asyncio.run(run())
+
+
 def test_stop_radio_metadata_watch_keeps_the_stream_info_a_relay_is_feeding():
     """routes/playback.py's /play-url starts the relay and *then* stops the
     independent watch, because the relay reports the same titles. A station

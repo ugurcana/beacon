@@ -603,7 +603,9 @@ export function renderNowPlaying(root) {
         : t('nowPlaying.nothing');
     artist.textContent = song ? song.artist || '' : nowPlaying ? snapshot.radio.name : '';
     artist.classList.toggle('song-artist--link', !!song?.artist_id);
-    album.textContent = song?.album || '';
+    // For a station, the third line is where the group it is playing from
+    // has room — the app's own player bar shows the same name.
+    album.textContent = song?.album || snapshot.radio?.group || '';
     album.classList.toggle('song-album--link', !!song?.album_id);
     favoriteBtn.classList.toggle('hidden', !song || !snapshot.favorites_supported);
     favoriteBtn.classList.toggle('active', !!song?.starred);
@@ -619,10 +621,13 @@ export function renderNowPlaying(root) {
     // the "active" highlight goes with them: a shuffle left on from the
     // last queue must not look lit up on a station it cannot apply to.
     const isRadio = !!snapshot.radio;
+    // Radio skips only while a group plays (snapshot.radio.can_skip); a
+    // single station still has nowhere to go.
+    const canSkip = !isRadio || !!snapshot.radio.can_skip;
     shuffleBtn.disabled = isRadio;
     repeatBtn.disabled = isRadio;
-    prevBtn.disabled = isRadio;
-    nextBtn.disabled = isRadio;
+    prevBtn.disabled = !canSkip;
+    nextBtn.disabled = !canSkip;
     shuffleBtn.classList.toggle('active', !isRadio && !!snapshot.shuffle);
     repeatBtn.classList.toggle('active', !isRadio && snapshot.repeat !== 'off');
     repeatBtn.innerHTML =

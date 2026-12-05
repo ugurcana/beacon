@@ -570,6 +570,9 @@ export default {
     eyebrow() {
       if (this.currentSong)
         return this.playbackStore.isPlaying ? this.$t('home.nowPlaying') : this.$t('home.paused')
+      if (this.playbackStore.radioGroup) {
+        return this.$t('radio.groupEyebrow', { name: this.playbackStore.radioGroup.name })
+      }
       if (this.playbackStore.radioStation) return this.$t('home.radioEyebrow')
       return ''
     },

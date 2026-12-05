@@ -19,6 +19,37 @@
       />
     </div>
 
+    <!-- The phone's way into a group: tap the row to play it. Editing is
+       - the same dialog as the desktop's (a list of stations and four small
+       - buttons works at this width too), opened from the row's own menu. -->
+    <section v-if="groups.length || libraryStore.radioStations.length" class="mobile-radio-groups">
+      <div class="mobile-radio-groups__head">
+        <h2 class="section-title">{{ $t('radio.groupsTitle') }}</h2>
+        <v-btn
+          v-if="libraryStore.radioStations.length"
+          icon="mdi-plus"
+          variant="tonal"
+          size="small"
+          :title="$t('radio.groupCreate')"
+          :aria-label="$t('radio.groupCreate')"
+          @click="openCreateGroup"
+        />
+      </div>
+      <div v-if="groups.length" class="mobile-radio-list">
+        <mobile-radio-group-row
+          v-for="group in groups"
+          :key="group.id"
+          :group="group"
+          @play="playGroup"
+          @edit="openEditGroup"
+          @delete="openDeleteGroup"
+        />
+      </div>
+      <p v-else class="text-body-small text-medium-emphasis mobile-radio-groups__hint">
+        {{ $t('radio.groupsEmpty') }}
+      </p>
+    </section>
+
     <!-- Only worth offering once there is more than a handful to search
        - through, the same threshold every other list here uses. Filters the
        - saved stations only; Discover has its own search against Radio
@@ -105,6 +136,9 @@
       </v-card>
     </v-dialog>
 
+    <radio-group-dialog ref="groupDialog" />
+    <radio-group-delete-dialog ref="groupDelete" />
+
     <radio-discover-dialog v-model="discoverOpen" compact />
   </v-container>
 </template>
@@ -132,16 +166,28 @@ import EmptyState from '@/components/EmptyState.vue'
 import { usePlaybackStore } from '@/stores/playback'
 import { matchesAllTerms } from '@/services/textSearch'
 import RadioDiscoverDialog from '@/components/radio/RadioDiscoverDialog.vue'
+import RadioGroupDialog from '@/components/radio/RadioGroupDialog.vue'
+import RadioGroupDeleteDialog from '@/components/radio/RadioGroupDeleteDialog.vue'
 import MobileRadioRow from '@/components/mobile/MobileRadioRow.vue'
+import MobileRadioGroupRow from '@/components/mobile/MobileRadioGroupRow.vue'
 import { MOBILE_ROW_HEIGHT } from '@/components/mobile/rowMetrics'
 import StickyFilter from '@/components/StickyFilter.vue'
-import type { RadioStation } from '@/types/library'
+import { useRadioGroupsStore } from '@/stores/radioGroups'
+import type { RadioGroup, RadioStation } from '@/types/library'
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined
 
 export default {
   name: 'MobileRadioView',
-  components: { EmptyState, RadioDiscoverDialog, MobileRadioRow, StickyFilter },
+  components: {
+    EmptyState,
+    RadioDiscoverDialog,
+    RadioGroupDialog,
+    RadioGroupDeleteDialog,
+    MobileRadioRow,
+    MobileRadioGroupRow,
+    StickyFilter,
+  },
   data() {
     return {
       MOBILE_ROW_HEIGHT,
@@ -163,6 +209,9 @@ export default {
   computed: {
     libraryStore() {
       return useLibraryStore()
+    },
+    groups() {
+      return useRadioGroupsStore().groups
     },
     /** Only while there is genuinely nothing to show yet — the store's
      * loading flag is set by every library fetch, not just this list's. */
@@ -212,6 +261,25 @@ export default {
     async remove(station: RadioStation) {
       await this.libraryStore.deleteRadioStation(station.id)
     },
+    playGroup(group: RadioGroup) {
+      const playback = usePlaybackStore()
+      if (playback.radioGroup?.id === group.id && playback.isPlaying) void playback.togglePlay()
+      else void playback.playRadioGroup(group)
+    },
+    openCreateGroup() {
+      const dialog = this.$refs.groupDialog as
+        { open: (group: RadioGroup | null) => void } | undefined
+      dialog?.open(null)
+    },
+    openEditGroup(group: RadioGroup) {
+      const dialog = this.$refs.groupDialog as
+        { open: (group: RadioGroup | null) => void } | undefined
+      dialog?.open(group)
+    },
+    openDeleteGroup(group: RadioGroup) {
+      const dialog = this.$refs.groupDelete as { open: (group: RadioGroup) => void } | undefined
+      dialog?.open(group)
+    },
   },
 }
 </script>
@@ -223,6 +291,26 @@ export default {
 .mobile-radio-list {
   display: flex;
   flex-direction: column;
+}
+
+.mobile-radio-groups {
+  margin: 2px 0 18px;
+}
+
+.mobile-radio-groups__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.mobile-radio-groups__head .section-title {
+  margin: 0;
+}
+
+.mobile-radio-groups__hint {
+  margin: 0;
 }
 
 /* The add/edit station form: URL-shaped fields in a column. */

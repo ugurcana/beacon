@@ -152,3 +152,17 @@ export interface RadioStation {
   // homePageUrl scraping instead (see radioFaviconUrl()'s own docstring).
   favicon?: string
 }
+
+/** A named, ordered set of saved stations, played round-robin. Station ids
+ * are the saved list's own — the same ones RadioStation carries and
+ * playRadioStation() identifies a station by — so a group survives a
+ * station being renamed or given a new stream URL. */
+export interface RadioGroup {
+  id: string
+  name: string
+  stationIds: string[]
+  /** The station this group was last played from, offered as the start of
+   * the next play; null until it has been played, or after that station
+   * leaves the group. */
+  lastStationId: string | null
+}

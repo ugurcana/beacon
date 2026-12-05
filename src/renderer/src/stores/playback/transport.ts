@@ -117,7 +117,12 @@ async function advanceToNext(this: PlaybackContext, preservePause: boolean): Pro
     await this.previewNext()
     return
   }
-  if (this.radioStation) return // radio has no queue to advance
+  if (this.radioStation) {
+    // A single station still has no queue to advance through; a group has
+    // its own short one.
+    if (this.radioGroup) await this.stepRadioGroup(1)
+    return
+  }
   const index = this.nextIndex(1)
   if (index === null) {
     this.isPlaying = false
@@ -443,7 +448,12 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       await this.playPreviewAt(Math.max(0, this.preview.index - 1))
       return
     }
-    if (this.radioStation) return
+    if (this.radioStation) {
+      // Previous always moves in a group, even early in a station's life:
+      // there is no "restart this station" to fall back to there.
+      if (this.radioGroup) await this.stepRadioGroup(-1)
+      return
+    }
     if (this.localPosition > RESTART_THRESHOLD_SECONDS) {
       await this.switchToIndex(this.currentIndex, true)
       return

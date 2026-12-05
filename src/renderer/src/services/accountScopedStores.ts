@@ -54,6 +54,7 @@ import { sanitizeColumns, useLibraryColumnsStore } from '@/stores/libraryColumns
 import { usePlaylistSummariesStore } from '@/stores/playlistSummaries'
 import { useHomeStore } from '@/stores/home'
 import { useRadioStationInfoStore } from '@/stores/radioStationInfo'
+import { useRadioGroupsStore } from '@/stores/radioGroups'
 import { OPTIONAL_SONG_COLUMNS, type SongColumnKey } from '@/services/library/songColumns'
 import { parseLocale } from '@/i18n'
 import { adoptLocale, reloadLocaleForAccount } from '@/services/localeSetting'
@@ -141,6 +142,10 @@ async function pullAccountSettings(): Promise<void> {
       useMilkdropStore().adopt(remote.milkdrop)
     }
 
+    if (Array.isArray(remote.radioGroups)) {
+      useRadioGroupsStore().adopt(remote.radioGroups)
+    }
+
     if (Array.isArray(remote.songColumns)) {
       const known = new Set<string>(OPTIONAL_SONG_COLUMNS.map((column) => column.key))
       const valid = remote.songColumns.filter((key): key is SongColumnKey => known.has(key))
@@ -217,6 +222,7 @@ export function initAccountScopedStores(): void {
     usePlaylistSummariesStore().reset()
     useHomeStore().reset()
     useRadioStationInfoStore().reset()
+    useRadioGroupsStore().reloadForAccount()
     useUpdateStore().reload()
     useAppearanceStore().reloadForAccount()
     usePlaybackStore().reloadAccountScoped()

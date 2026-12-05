@@ -257,7 +257,7 @@ describe('RadioView', () => {
       ])
       const wrapper = mountRadioView()
 
-      const titles = wrapper.findAll('h2.section-title').map((title) => title.text())
+      const titles = wrapper.findAll('h2.radio-view__stations-title').map((title) => title.text())
       expect(titles).toEqual(['Heard this week', 'Earlier'])
       expect(shown(wrapper)).toEqual(['Station 1', 'Station 0'])
     })
@@ -266,7 +266,7 @@ describe('RadioView', () => {
       withStations([{ lastTitle: { title: 'a', at: secondsAgo(1) } }])
       const wrapper = mountRadioView()
 
-      expect(wrapper.find('h2.section-title').exists()).toBe(false)
+      expect(wrapper.find('h2.radio-view__stations-title').exists()).toBe(false)
       expect(shown(wrapper)).toEqual(['Station 0'])
     })
 
@@ -280,7 +280,7 @@ describe('RadioView', () => {
       vmOf(wrapper).pickSort('name')
       await wrapper.vm.$nextTick()
 
-      expect(wrapper.find('h2.section-title').exists()).toBe(false)
+      expect(wrapper.find('h2.radio-view__stations-title').exists()).toBe(false)
       expect(shown(wrapper)).toEqual(['Station 0', 'Station 1'])
     })
 

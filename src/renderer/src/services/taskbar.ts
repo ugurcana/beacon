@@ -9,13 +9,16 @@ import type { TaskbarState } from '../../../preload/index.d'
 export function taskbarState(): TaskbarState {
   const playback = usePlaybackStore()
   const isRadio = playback.radioStation != null
+  // The same rule as the in-app transport: radio gets skips only while it
+  // plays as a group (see radioGroupActive).
+  const canSkipRadio = playback.radioGroupActive
   const loaded = playback.currentSong != null || isRadio
   const t = (key: string) => i18n.global.t(key)
   return {
     playing: playback.isPlaying,
     canPlay: loaded,
-    canPrevious: loaded && !isRadio,
-    canNext: loaded && !isRadio && playback.hasNext,
+    canPrevious: loaded && (!isRadio || canSkipRadio),
+    canNext: loaded && (!isRadio || canSkipRadio) && playback.hasNext,
     // Whole percent: finer than that is invisible on an icon, and every
     // change is a message to the main process.
     progress:

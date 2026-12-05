@@ -48,14 +48,12 @@
       <!-- Station name, not the ICY tag — swapped with the top label above
        - so the tag (what's actually playing right now) is the prominent
        - one and the station is secondary, same as NowPlayingView.vue's own
-       - swap for consistency. Only shown once there's a tag to go with it
-       - (mirrors the top label's own fallback chain above); with no tag the
-       - station name already sits up there, so repeating it here would
-       - just be noise. -->
-      <div v-else-if="radioMeta.nowPlaying" class="text-body-small text-medium-emphasis">
-        {{ playbackStore.radioStation?.name }}
+       - swap for consistency. With no tag the station name already sits up
+       - there, so this line carries the playing group's name instead. -->
+      <div v-if="!currentSong && radioSecondaryLine" class="text-body-small text-medium-emphasis">
+        {{ radioSecondaryLine }}
       </div>
-      <div v-else class="text-body-small text-medium-emphasis" />
+      <div v-else-if="!currentSong" class="text-body-small text-medium-emphasis" />
     </div>
     <div v-if="currentSong" class="song-info__actions">
       <!-- Not for a Deezer preview: the server has nothing to star. -->
@@ -189,6 +187,17 @@ export default {
     },
     currentSong() {
       return this.playbackStore.currentSong
+    },
+    /** The station/group half of the labels, mirroring MobilePlayerBar.vue:
+     * the station is secondary only while an ICY tag is on top; otherwise
+     * the group's name is the useful second line. */
+    radioSecondaryLine(): string {
+      const group = this.playbackStore.radioGroup
+      const station = this.playbackStore.radioStation?.name ?? ''
+      if (!this.radioMeta.nowPlaying) {
+        return group ? this.$t('radio.groupLine', { name: group.name }) : ''
+      }
+      return group ? this.$t('radio.stationAndGroup', { station, group: group.name }) : station
     },
     // 96, not 48 (the box's actual CSS size) — a favicon this small still
     // benefits from headroom on a high-DPI display, and the source is

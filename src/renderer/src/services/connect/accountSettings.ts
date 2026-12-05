@@ -2,6 +2,7 @@ import { fetchConnect } from './http'
 import { useAuthStore } from '@/stores/auth'
 import type { CustomTheme } from '@/plugins/theme'
 import type { MilkdropSettings } from '@/stores/milkdrop'
+import type { RadioGroup } from '@/types/library'
 
 /** The settings that follow an account across devices — see
  * connect/core/account_settings.py's own docstring. Every field optional:
@@ -53,6 +54,10 @@ export interface AccountSettingsPayload {
   // see components/releaseNotes.vue. Follows the account, so it is not shown
   // again on another browser or device after it was closed once.
   releaseNotesSeen?: string
+  // The named, ordered sets of saved radio stations - see
+  // stores/radioGroups.ts. They reference the media server's own station ids,
+  // which are per account, exactly like the saved list itself.
+  radioGroups?: RadioGroup[]
 }
 
 function identity(): { server_type: string; server_url: string; username: string } {

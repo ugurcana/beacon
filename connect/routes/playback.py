@@ -1056,16 +1056,7 @@ async def play_url(
                 session, relayed, dispatch_content_type
             )
         st.is_streaming = True
-        if relayed:
-            # Superseded by the relay's own ICY parsing (same fetch, same
-            # _set_radio_title callback) — stop whatever independent watch
-            # might already be running for this session. That is the
-            # ordinary way of it: somebody listening on this device (which
-            # starts one, see stores/playback.ts's startLocalRadio) sends
-            # the station to a speaker. Left running, it would be exactly
-            # the second connection per station this mode exists to avoid.
-            session.stop_radio_metadata_watch()
-        else:
+        if not relayed:
             # See core/icy_metadata.py's own docstring - a cast radio play is
             # the one radio path that already reaches this backend on its own,
             # so its "now playing" watch starts right here rather than needing

@@ -313,6 +313,11 @@ export const useRemoteControlStore = defineStore('remoteControl', {
                 // apart from "an older desktop that never sent one".
                 now_playing: useRadioMetadataStore().nowPlaying,
                 buffering: playback.radioBuffering,
+                // A station on its own has no next/previous; one playing as
+                // part of a group does, and the phone's transport row follows
+                // this the same way the desktop's own controls do.
+                can_skip: playback.radioGroupActive,
+                group: playback.radioGroup?.name ?? null,
               }
             : null,
           queue: playback.queue.map(toRemoteSong),

@@ -41,6 +41,37 @@
       </template>
     </detail-header>
 
+    <!-- Named, ordered sets of the saved stations below. Kept in their own
+     - section rather than mixed into the station wall, since a group is a
+     - thing to play through, not another station to browse to. -->
+    <section v-if="groups.length || libraryStore.radioStations.length" class="radio-groups">
+      <div class="radio-groups__head">
+        <h2 class="section-title">{{ $t('radio.groupsTitle') }}</h2>
+        <v-btn
+          v-if="libraryStore.radioStations.length"
+          prepend-icon="mdi-plus"
+          variant="tonal"
+          rounded="pill"
+          size="small"
+          @click="openCreateGroup"
+          >{{ $t('radio.groupCreate') }}</v-btn
+        >
+      </div>
+      <div v-if="groups.length" class="beacon-panel beacon-panel--flush radio-groups__list">
+        <radio-group-card
+          v-for="group in groups"
+          :key="group.id"
+          :group="group"
+          @play="playGroup"
+          @edit="openEditGroup"
+          @delete="openDeleteGroup"
+        />
+      </div>
+      <p v-else class="text-body-small text-medium-emphasis radio-groups__hint">
+        {{ $t('radio.groupsEmpty') }}
+      </p>
+    </section>
+
     <!-- Filters this view's own saved stations only; the Discover dialog
      - below has its own independent search against Radio Browser's
      - directory instead of this one. -->
@@ -112,7 +143,9 @@
      - one request for the whole list too (stores/radioStationInfo.ts). -->
     <template v-if="!showSkeletons">
       <template v-for="section in sections" :key="section.key">
-        <h2 v-if="section.title" class="section-title">{{ section.title }}</h2>
+        <h2 v-if="section.title" class="section-title radio-view__stations-title">
+          {{ section.title }}
+        </h2>
         <div :class="containerClass">
           <radio-station-card
             v-for="station in section.stations"
@@ -207,6 +240,9 @@
       </v-card>
     </v-dialog>
 
+    <radio-group-dialog ref="groupDialog" />
+    <radio-group-delete-dialog ref="groupDelete" />
+
     <!-- Shared with the phone's own Radio page — see
      - components/radio/RadioDiscoverDialog.vue for why this one piece is
      - shared while the two pages are not. -->
@@ -221,10 +257,14 @@ import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import DetailHeader from '@/components/library/DetailHeader.vue'
 import RadioDiscoverDialog from '@/components/radio/RadioDiscoverDialog.vue'
+import RadioGroupCard from '@/components/radio/RadioGroupCard.vue'
+import RadioGroupDialog from '@/components/radio/RadioGroupDialog.vue'
+import RadioGroupDeleteDialog from '@/components/radio/RadioGroupDeleteDialog.vue'
 import RadioStationCard from '@/components/library/RadioStationCard.vue'
 import LibrarySortSelect from '@/components/library/LibrarySortSelect.vue'
 import RowSkeleton from '@/components/library/RowSkeleton.vue'
 import { useRadioStationInfoStore } from '@/stores/radioStationInfo'
+import { useRadioGroupsStore } from '@/stores/radioGroups'
 import StickyFilter from '@/components/StickyFilter.vue'
 import { matchesAllTerms } from '@/services/textSearch'
 import { readBooleanPreference, writeBooleanPreference } from '@/services/booleanPreference'
@@ -240,7 +280,7 @@ import {
   type RadioSort,
   type RadioSortKey,
 } from '@/services/library/radioBrowse'
-import type { RadioStation } from '@/types/library'
+import type { RadioGroup, RadioStation } from '@/types/library'
 
 // Debounces filterQuery, this view's own saved-station search —
 // module-level like SongsView.vue's own, since a component instance only
@@ -273,6 +313,9 @@ export default {
     EmptyState,
     DetailHeader,
     RadioDiscoverDialog,
+    RadioGroupCard,
+    RadioGroupDialog,
+    RadioGroupDeleteDialog,
     RadioStationCard,
     LibrarySortSelect,
     RowSkeleton,
@@ -310,6 +353,9 @@ export default {
     },
     stationInfo() {
       return useRadioStationInfoStore()
+    },
+    groups() {
+      return useRadioGroupsStore().groups
     },
     /** See the template — only while there is genuinely nothing to show
      * yet, since this flag is set by every library fetch, not just the
@@ -450,6 +496,27 @@ export default {
     async remove(station: RadioStation) {
       await this.libraryStore.deleteRadioStation(station.id)
     },
+    playGroup(group: RadioGroup) {
+      const playback = usePlaybackStore()
+      // A second click on the group that is on stops it, same as a station
+      // row's own play button.
+      if (playback.radioGroup?.id === group.id && playback.isPlaying) void playback.togglePlay()
+      else void playback.playRadioGroup(group)
+    },
+    openCreateGroup() {
+      const dialog = this.$refs.groupDialog as
+        { open: (group: RadioGroup | null) => void } | undefined
+      dialog?.open(null)
+    },
+    openEditGroup(group: RadioGroup) {
+      const dialog = this.$refs.groupDialog as
+        { open: (group: RadioGroup | null) => void } | undefined
+      dialog?.open(group)
+    },
+    openDeleteGroup(group: RadioGroup) {
+      const dialog = this.$refs.groupDelete as { open: (group: RadioGroup) => void } | undefined
+      dialog?.open(group)
+    },
     openBrowse() {
       this.browseDialog = true
     },
@@ -471,6 +538,26 @@ export default {
 
 .section-title {
   margin-bottom: 8px;
+}
+
+.radio-groups {
+  margin: 4px 0 18px;
+}
+
+.radio-groups__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.radio-groups__head .section-title {
+  margin: 0;
+}
+
+.radio-groups__hint {
+  margin: 0;
 }
 
 .radio-view__list {

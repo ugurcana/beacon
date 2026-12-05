@@ -578,6 +578,9 @@ class SessionState:
         would mean tearing the station down and reconnecting mid-listen,
         and the setting takes effect on the next station either way."""
         if self.radio_relay is not None and self.radio_relay.url == url:
+            # A watch left over from a previous direct play still has to go;
+            # the relay that is already running reports the titles now.
+            self.stop_radio_metadata_watch()
             return self.radio_relay
         await self.stop_radio_relay()
         relay = RadioRelay(
@@ -592,6 +595,16 @@ class SessionState:
         await relay.start()
         self.radio_relay = relay
         self.last_radio_redispatch = 0.0
+        # The relay reads the station's titles itself, through the same
+        # callback this watch feeds. A watch left running from direct/local
+        # playback would be a second connection to the station, and it keeps
+        # reconnecting on its own — so switching "direct" off mid-station
+        # used to leave it there forever. Called after `radio_relay` is set:
+        # stop_radio_metadata_watch() deliberately keeps the title and cover
+        # when a relay is what reports them (see its own comment), and the
+        # new relay's first title must not be blanked by stopping the old
+        # watcher on its way in.
+        self.stop_radio_metadata_watch()
         return relay
 
     def stop_mix(self) -> None:

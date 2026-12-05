@@ -95,6 +95,7 @@ export const usePlaybackStore = defineStore('playback', {
       castQuality: quality.cast,
       activeLocalStream: null,
       radioStation: null,
+      radioGroup: null,
       radioBuffering: false,
       radioConnectionLost: false,
       initialized: false,
@@ -219,12 +220,21 @@ export const usePlaybackStore = defineStore('playback', {
       }
       return found
     },
+    /** Whether the playing station belongs to a group with at least one
+     * playable station. The transport UI uses this to leave next/previous
+     * live on a group and disabled on a single station, where there has never
+     * been anywhere to skip to. */
+    radioGroupActive(state): boolean {
+      return !!state.radioStation && !!state.radioGroup?.stationIds.length
+    },
     hasNext(state): boolean {
       if (state.preview) return true // the next excerpt, or the end of it
+      if (state.radioStation) return (state.radioGroup?.stationIds.length ?? 0) > 0
       if (state.repeatMode !== 'off') return state.queue.length > 0
       return state.currentIndex < state.queue.length - 1
     },
     hasPrevious(state): boolean {
+      if (state.radioStation) return (state.radioGroup?.stationIds.length ?? 0) > 0
       if (state.queue.length === 0) return false
       return state.currentIndex > 0 || state.repeatMode === 'all'
     },
