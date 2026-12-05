@@ -168,6 +168,7 @@ describe('remoteControl store', () => {
       vi.mocked(remoteHttp.getRemoteControlStatus).mockResolvedValue({
         enabled: false,
         pin: null,
+        password: null,
         lan_ip: '',
         port: 0,
         phone_count: 0,
@@ -181,10 +182,11 @@ describe('remoteControl store', () => {
       expect(FakeAgent.instances).toHaveLength(0)
     })
 
-    it('starts the relay for an enabled status, flagging needsRegenerate since this session never saw the password', async () => {
+    it('recovers the live password from an enabled status, so the phone stays paired across a reload', async () => {
       vi.mocked(remoteHttp.getRemoteControlStatus).mockResolvedValue({
         enabled: true,
         pin: '654321',
+        password: 'recovered-secret',
         lan_ip: '10.0.0.9',
         port: 9000,
         phone_count: 0,
@@ -195,8 +197,26 @@ describe('remoteControl store', () => {
       await store.refreshStatus()
 
       expect(store.enabled).toBe(true)
-      expect(store.needsRegenerate).toBe(true)
+      expect(store.password).toBe('recovered-secret')
+      expect(store.needsRegenerate).toBe(false)
       expect(FakeAgent.instances).toHaveLength(1)
+    })
+
+    it('flags needsRegenerate only when an enabled status has no password to recover', async () => {
+      vi.mocked(remoteHttp.getRemoteControlStatus).mockResolvedValue({
+        enabled: true,
+        pin: '654321',
+        password: null,
+        lan_ip: '10.0.0.9',
+        port: 9000,
+        phone_count: 0,
+        integration: false,
+      })
+      const store = useRemoteControlStore()
+
+      await store.refreshStatus()
+
+      expect(store.needsRegenerate).toBe(true)
     })
 
     it('does not need regenerating when this session already holds the password (e.g. right after enable())', async () => {
@@ -211,6 +231,7 @@ describe('remoteControl store', () => {
       vi.mocked(remoteHttp.getRemoteControlStatus).mockResolvedValue({
         enabled: true,
         pin: '123456',
+        password: 'secret',
         lan_ip: '192.168.1.5',
         port: 8080,
         phone_count: 0,
@@ -228,6 +249,7 @@ describe('remoteControl store', () => {
     const status = {
       enabled: false,
       pin: null,
+      password: null,
       lan_ip: '10.0.0.9',
       port: 9000,
       phone_count: 0,
@@ -358,6 +380,7 @@ describe('remoteControl store', () => {
       vi.mocked(remoteHttp.getRemoteControlStatus).mockResolvedValue({
         enabled: false,
         pin: null,
+        password: null,
         lan_ip: '10.0.0.9',
         port: 9000,
         phone_count: 0,
@@ -376,6 +399,7 @@ describe('remoteControl store', () => {
       const status = {
         enabled: false,
         pin: null,
+        password: null,
         lan_ip: '10.0.0.9',
         port: 9000,
         phone_count: 0,

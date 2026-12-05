@@ -119,10 +119,12 @@ linux:
     syncDesktopName: true
 
 # Auto-updates (see src/main/index.ts's checkForUpdates()) target this
-# repo's own GitHub releases — electron-updater reads this at runtime via
-# the app-update.yml electron-builder bakes into the packaged app.
+# fork's GitHub releases — electron-updater reads this at runtime via the
+# app-update.yml electron-builder bakes into the packaged app. Pointing at
+# the fork (not upstream) keeps a patched build updating from releases that
+# still carry the patch, instead of an upstream release overwriting it.
 publish:
     provider: github
-    owner: mihaitom
+    owner: ugurcana
     repo: beacon
     channel: latest

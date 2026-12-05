@@ -184,12 +184,13 @@ export default {
       try {
         const connect = useConnectStore()
         if (connect.isActive) await connect.stopAll()
-        const remoteControl = useRemoteControlStore()
-        if (remoteControl.enabled) await remoteControl.disable()
+        // Remote Control is deliberately left on: its pairing is persisted
+        // in connect, so quitting the desktop no longer unpairs the phone
+        // (see connect/core/remote.py). The explicit "Turn off" does that.
         const party = usePartyStore()
         if (party.enabled) await party.disable()
       } catch (error) {
-        console.error('[app] Failed to stop casting/remote control before quit:', error)
+        console.error('[app] Failed to stop casting/before quit:', error)
       } finally {
         await queueSaved
         window.api?.appLifecycle.beforeQuitDone()

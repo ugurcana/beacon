@@ -10,6 +10,10 @@ export interface RemoteControlCredentials {
 export interface RemoteControlStatus {
   enabled: boolean
   pin: string | null
+  /** The live pairing credential, present while enabled. Served by
+   * /remote/status behind CONNECT_TOKEN so a reloaded renderer (or one that
+   * started after an app restart) can carry on rather than regenerate. */
+  password: string | null
   lan_ip: string
   port: number
   /** Phones holding an open event stream right now. Read at startup so the

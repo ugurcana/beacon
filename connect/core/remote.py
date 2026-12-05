@@ -16,20 +16,39 @@ Two separate credentials, on purpose:
 Both are regenerated every time the feature is enabled, and neither is ever
 logged — unlike core/auth.py's CONNECT_TOKEN (a local-machine secret, safe to
 log once at startup), this one gets typed into an untrusted phone on the LAN.
+
+The password+pin are persisted to `remote_control.json` under the data
+directory (0600), so a pairing survives a desktop app restart, a sleep/wake
+and a connect restart — a phone stays paired until the feature is turned off
+or the code is regenerated. Only a renderer that holds CONNECT_TOKEN can read
+the password back (GET /remote/status), which is the same trust level the
+enable call itself already has.
 """
 
 import asyncio
+import json
+import logging
+import os
 import secrets
 import time
 
+from .paths import data_dir
 from .state import EventBus
 
+logger = logging.getLogger("connect.remote")
+
 # A killed/crashed renderer (or a `connect` dev process outlived by an
-# Electron restart) stops sending /remote/keepalive — auto-disable after
-# this many seconds of silence rather than leaving the feature reachable
-# with no renderer able to answer command/query relays.
+# Electron restart) stops sending /remote/keepalive. The pairing is *not*
+# revoked for that — it is persisted (see the module docstring) and a phone
+# reconnects to it when the window comes back. What this timeout still
+# decides is that the cached playback snapshot is no longer fresh: it is
+# dropped so phones do not show a frozen "playing" state nobody is updating.
 KEEPALIVE_TIMEOUT = 90
 REAP_INTERVAL = 15
+
+# Where the pairing lives between runs. One file, owned by this process's
+# account, rewritten on enable/regenerate and removed on turn-off.
+_STATE_FILE = "remote_control.json"
 
 # Rate limiting for /remote/login (PIN brute force) — a 6-digit PIN is only
 # safe against brute force if attempts are throttled. 5 tries per window,
@@ -79,18 +98,25 @@ class RemoteState:
         action — either way, any phone paired with the previous password is
         immediately locked out (see disable()'s wake-up of open connections,
         which this doesn't need to repeat since the old password simply stops
-        comparing equal)."""
+        comparing equal). Persisted, so the pairing survives a restart."""
         self.password = secrets.token_urlsafe(24)
         self.pin = f"{secrets.randbelow(10**6):06d}"
         self.enabled = True
         self.snapshot = {}
         self.last_keepalive = time.time()
+        self._save()
         return self.password, self.pin
 
     def disable(self) -> None:
         """Clears credentials/state and wakes every blocked SSE loop and
         pending query Future so they fail fast instead of hanging until
         their own timeout — see routes/remote.py's generator()/_query().
+
+        This is the explicit turn-off (the dialog's "Turn off" button) and
+        nothing else — the renderer no longer calls it on quit (App.vue),
+        so the persisted pairing is removed right here. Quitting the app
+        leaves the file in place, which is what keeps a phone paired across
+        a restart.
 
         Leaves renderer_connected alone: with a device key allowed to steer
         playback the renderer keeps its relay open after the phones are
@@ -104,6 +130,69 @@ class RemoteState:
             if not future.done():
                 future.cancel()
         self._pending.clear()
+        self._forget()
+
+    # ── Persistence ──────────────────────────────────────────────────────
+
+    def restore(self) -> bool:
+        """Loads a pairing left behind by a previous run, if any. Returns
+        whether one was found; called once at startup (main.py's lifespan).
+
+        A file that cannot be read is treated as "no pairing", not as a
+        reason to fail the backend: the worst case is one code typed in
+        again."""
+        try:
+            with open(self._path(), encoding="utf-8") as f:
+                saved = json.load(f)
+        except FileNotFoundError:
+            return False
+        except (OSError, ValueError) as e:
+            logger.warning(f"[remote] Could not read the saved pairing: {e}")
+            return False
+        password = saved.get("password") if isinstance(saved, dict) else None
+        pin = saved.get("pin") if isinstance(saved, dict) else None
+        if not (isinstance(password, str) and password and isinstance(pin, str) and pin):
+            logger.warning("[remote] Ignoring a saved pairing of the wrong shape")
+            return False
+        self.password = password
+        self.pin = pin
+        self.enabled = True
+        self.snapshot = {}
+        # Fresh for the staleness clock: nothing has gone quiet yet, and the
+        # renderer's first keepalive lands within its own interval.
+        self.last_keepalive = time.time()
+        return True
+
+    def _path(self) -> str:
+        return os.path.join(data_dir(), _STATE_FILE)
+
+    def _save(self) -> None:
+        """Writes the pairing mode 0600. Same reasoning as core/api_keys.py:
+        connect has to read it back unattended on every start, so it cannot
+        be encrypted with anything that isn't sitting next to it anyway. The
+        mode keeps it from the other accounts on a shared machine."""
+        path = self._path()
+        tmp = f"{path}.tmp"
+        try:
+            os.makedirs(data_dir(), exist_ok=True)
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"password": self.password, "pin": self.pin}, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+        except OSError as e:
+            # Not fatal: the pairing still works for this run, it just won't
+            # survive a restart, which is the old behaviour.
+            logger.warning(f"[remote] Could not save the pairing: {e}")
+
+    def _forget(self) -> None:
+        try:
+            os.remove(self._path())
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            logger.warning(f"[remote] Could not remove the saved pairing: {e}")
 
     @property
     def phone_count(self) -> int:
@@ -114,6 +203,14 @@ class RemoteState:
 
     def is_stale(self) -> bool:
         return self.enabled and time.time() - self.last_keepalive > KEEPALIVE_TIMEOUT
+
+    def drop_stale_snapshot(self) -> None:
+        """The renderer has gone quiet, so whatever we are holding is frozen
+        at the moment it went away. Cleared so a phone shows "not connected"
+        rather than a track that appears to be playing but cannot be
+        controlled. The pairing itself, and this window's ability to answer
+        again when it comes back, are untouched."""
+        self.snapshot = {}
 
     # ── Login rate limiting ──────────────────────────────────────────────
 
@@ -160,11 +257,18 @@ remote = RemoteState()
 
 
 async def reap_stale_remote() -> None:
-    """Background task (see main.py's lifespan): auto-disables Remote
-    Control if the renderer stops pinging /remote/keepalive — covers a
-    crashed/force-killed renderer and the dev-mode case where `connect`
-    outlives an Electron restart."""
+    """Background task (see main.py's lifespan). The renderer has stopped
+    pinging /remote/keepalive — a crashed/force-killed renderer, or the dev
+    case where `connect` outlives an Electron restart.
+
+    It does *not* revoke the pairing: that is persisted (see the module
+    docstring) and is what lets the phone stay paired across a desktop
+    restart or a sleep/wake. All that is dropped is the cached playback
+    snapshot, so a phone is not served a frozen "playing" state that no
+    renderer is behind; /remote/command already answers 503 while no
+    renderer is listening, and a returning renderer re-seeds the snapshot
+    on its first keepalive."""
     while True:
         await asyncio.sleep(REAP_INTERVAL)
         if remote.is_stale():
-            remote.disable()
+            remote.drop_stale_snapshot()

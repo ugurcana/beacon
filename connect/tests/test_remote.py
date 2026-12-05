@@ -64,12 +64,21 @@ def test_enable_regenerates_credentials(client):
     assert first["pin"] != second["pin"] or True  # PINs may collide by chance; password never does
 
 
-def test_status_never_returns_password(client):
+def test_status_returns_password_behind_the_connect_token(client):
+    """A reloaded renderer (or one that started after an app restart)
+    recovers the live pairing from /status rather than regenerating. This is
+    behind require_token — the same credential that can enable/disable the
+    feature and read this status."""
     client.post("/remote/enable")
     body = client.get("/remote/status").json()
-    assert "password" not in body
+    assert body["password"] == remote.password
     assert body["enabled"] is True
     assert body["pin"] == remote.pin
+
+
+def test_status_password_hidden_when_disabled(client):
+    body = client.get("/remote/status").json()
+    assert body["password"] is None
 
 
 def test_status_pin_hidden_when_disabled(client):
@@ -86,6 +95,41 @@ def test_disable_clears_state(client):
     assert remote.pin is None
 
 
+# ── persistence (a pairing survives a restart) ────────────────────────────
+
+
+def test_the_pairing_survives_a_disable_of_state_only_not_turn_off(client):
+    """enable() writes the pairing; restore() (what a fresh connect calls on
+    startup) loads it back. This is what keeps a phone paired across an app
+    restart."""
+    client.post("/remote/enable")
+    password, pin = remote.password, remote.pin
+
+    # Simulate a fresh process: drop the in-memory state the way a restart
+    # would, then restore from disk.
+    remote.enabled = False
+    remote.password = None
+    remote.pin = None
+    assert remote.restore() is True
+
+    assert remote.enabled is True
+    assert remote.password == password
+    assert remote.pin == pin
+
+
+def test_turning_off_forgets_the_saved_pairing(client):
+    """disable() is the explicit turn-off (the renderer no longer calls it
+    on quit), so the saved pairing is removed immediately — a fresh process
+    finds nothing to restore."""
+    client.post("/remote/enable")
+    client.post("/remote/disable")
+    assert remote.restore() is False
+
+
+def test_restore_reports_nothing_when_never_paired(client):
+    assert remote.restore() is False
+
+
 def test_keepalive_updates_last_seen(client):
     client.post("/remote/enable")
     remote.last_keepalive = 0
@@ -96,18 +140,20 @@ def test_keepalive_updates_last_seen(client):
 # ── reaper ────────────────────────────────────────────────────────────────
 
 
-async def test_reap_disables_after_keepalive_timeout():
+async def test_reap_marks_stale_after_keepalive_timeout():
     remote.enable()
     remote.last_keepalive = 0
     assert remote.is_stale() is True
-    remote.disable()
-    assert remote.is_stale() is False  # disabled feature is never "stale"
 
 
-async def test_reap_stale_remote_disables_once_stale():
+async def test_reap_stale_remote_drops_snapshot_but_keeps_the_pairing():
+    """A renderer going quiet is not a reason to unpair the phone: the
+    pairing is persisted and the phone reconnects when the window is back.
+    Only the frozen snapshot is dropped."""
     from core.remote import reap_stale_remote
 
     remote.enable()
+    remote.snapshot = {"playing": True}
     remote.last_keepalive = 0  # already stale before the loop even starts
 
     with patch("core.remote.asyncio.sleep", side_effect=[None, asyncio.CancelledError()]):
@@ -117,7 +163,9 @@ async def test_reap_stale_remote_disables_once_stale():
         except asyncio.CancelledError:
             pass
 
-    assert remote.enabled is False
+    assert remote.enabled is True
+    assert remote.password is not None
+    assert remote.snapshot == {}
 
 
 async def test_reap_stale_remote_leaves_a_fresh_session_enabled():

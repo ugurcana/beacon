@@ -116,13 +116,18 @@ async def disable_remote():
 
 @router.get("/status", dependencies=[Depends(require_token)])
 async def remote_status():
-    # Never re-serves `password` — only /enable's direct response does, so a
-    # renderer that lost its copy (e.g. app restarted) can't silently pull it
-    # back out of /status; see stores/remoteControl.ts's own comment on why
-    # it treats that as "needs to regenerate", not "fetch and continue".
+    # Serves `password` alongside the pin so a renderer that reloaded (or a
+    # desktop app that restarted connect under it) can carry on with the
+    # pairing it already handed out, instead of being left to regenerate a
+    # code and cut every paired phone loose. This is behind require_token —
+    # the same CONNECT_TOKEN that already enables/disables the feature and
+    # reads this status — so it hands the password to nobody the enable call
+    # would not have. (Historically this was withheld; that is what made a
+    # reload look like an expiry.)
     return {
         "enabled": remote.enabled,
         "pin": remote.pin if remote.enabled else None,
+        "password": remote.password if remote.enabled else None,
         "lan_ip": get_local_ip(),
         "port": PORT,
         # So a renderer that just started knows what to put on its button

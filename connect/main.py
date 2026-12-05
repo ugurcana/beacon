@@ -342,6 +342,8 @@ async def lifespan(_: FastAPI):
     client_cert.check_at_startup()
 
     logger.info("⏳ Waiting for /config (media server credentials)")
+    if remote.restore():
+        logger.info("[remote] Restored the Remote Control pairing from the last run")
 
     discovery_task = asyncio.create_task(_periodic_discovery())
     reaper_task = asyncio.create_task(reap_stale_sessions())
@@ -380,12 +382,9 @@ async def lifespan(_: FastAPI):
         # once each task raises it, same as the finally block already does
         # per-delivery below for its own exceptions.
         await asyncio.gather(*background_tasks, return_exceptions=True)
-        # A killed process (dev-mode Ctrl+C, packaged app quitting) can't run
-        # the Electron before-quit round-trip that normally disables Remote
-        # Control (see App.vue) — disable it here too so a still-running
-        # `connect` from a previous launch (the dev flow) never inherits a
-        # stale enabled state for the next one.
-        remote.disable()
+        # Remote Control is deliberately *not* disabled here: its pairing is
+        # persisted (core/remote.py), so quitting the app no longer unpairs
+        # the phone. The explicit "Turn off" button is what clears it.
         party.disable()
         await light_controller.stop()
         await mdns.shutdown()

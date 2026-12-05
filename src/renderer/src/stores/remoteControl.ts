@@ -35,12 +35,10 @@ import { castTargetLabel, sourceLine } from '@/services/connect/streamInfoLabels
 interface RemoteControlState {
   enabled: boolean
   pin: string | null
-  // Only ever populated right after *this* session's own enable() call (or
-  // a manual regenerate) — deliberately never re-fetched from /status, to
-  // minimize how long the plaintext bearer credential exists in memory.
-  // refreshStatus() finding the feature already enabled without a locally
-  // known password (e.g. after a renderer reload) surfaces as
-  // needsRegenerate below instead of trying to recover it.
+  // Recovered from /status on a renderer reload or app restart so a pairing
+  // that is still live server-side keeps working (connect persists it — see
+  // core/remote.py). Only ever held in memory here; set from enable(), a
+  // regenerate, or refreshStatus(), and cleared on disable().
   password: string | null
   lanIp: string
   port: number
@@ -197,6 +195,7 @@ export const useRemoteControlStore = defineStore('remoteControl', {
       }
       this.enabled = status.enabled
       this.pin = status.pin
+      this.password = status.password
       this.lanIp = status.lan_ip
       this.port = status.port
       this.phoneCount = status.phone_count

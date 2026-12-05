@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Remote Control in the desktop app keeps a phone paired across restarts: the pairing is remembered, so quitting and reopening Beacon, or waking the computer from sleep, no longer asks for a new code. A phone stays paired until you turn Remote Control off or regenerate the code
+
 ## [1.14.0] - 2026-11-29
 
 **Import your Last.fm history by 30 November:** this release brings your whole Last.fm listening history into the Stats page, and it comes out early because there are only days left to do it. From 1 December 2026, Last.fm needs a Last.fm Pro subscription for this. Scrobbling itself stays free. Whether Beacon keeps its other Last.fm features after that is not decided yet.
