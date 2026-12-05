@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.6] - 2026-12-05
+
+### Fixed
+
+- On internet radio, the artist's background now changes with the station's songs. It used to load only when Now Playing was opened, so a song that started while you were watching it could stay without one
+- Artist backgrounds and photos show up far more reliably: when MusicBrainz is too busy to answer (it currently turns away about half of all requests), Beacon now asks again a moment later instead of giving up, and Now Playing tries again if a song's artist first came back with nothing
+
 ## [1.14.5] - 2026-12-05
 
 ### Added

@@ -160,6 +160,15 @@ const DEBUG_TITLES: [string, string][] = [
 const TITLE_LOG_SEARCH_DEBOUNCE_MS = 200
 let titleLogSearchTimer: ReturnType<typeof setTimeout> | undefined
 
+// A lookup that comes back empty is asked again while the same artist is
+// still on screen: MusicBrainz refuses about half of all requests when its
+// global limit is spent (core/recommendations.py's _MB_ATTEMPTS), and
+// without a retry one refusal at the start of a radio song left it without
+// a background for the whole song. connect keeps what it finds, so an
+// artist that really has nothing costs two quick cache hits.
+const ARTIST_ART_RETRY_MS = 15_000
+const ARTIST_ART_RETRIES = 2
+
 export default {
   name: 'NowPlayingView',
   components: { NowPlayingPresentation },
@@ -222,6 +231,9 @@ export default {
       // the same artist can swap the picture without first dropping to the
       // cover (see loadArtistBackground).
       backgroundArtist: '',
+      // The pending retry of an empty artist-art lookup (see
+      // ARTIST_ART_RETRY_MS).
+      artistArtRetry: undefined as ReturnType<typeof setTimeout> | undefined,
       // The next track's Fanart.tv answer, fetched and preloaded ahead of the
       // change (see preloadNext) and consumed by loadArtistBackground on the
       // change itself, so the new backdrop is there on the first frame
@@ -697,6 +709,13 @@ export default {
     // the card over (see .now-playing__flip-card) showed its back face
     // sitting on a loading state for however long the fetch took, instead
     // of the lyrics already being there the moment the flip finishes.
+    // Radio: a new station title is a new artist with no song changing at
+    // all, so the currentSong watcher below never sees it. A song's own
+    // changes stay with that watcher, which also refreshes the picture for
+    // a new track by the same artist.
+    currentArtist(artist: string) {
+      if (!this.currentSong) void this.loadArtistBackground(artist)
+    },
     currentSong: {
       immediate: true,
       handler(song: Song | null) {
@@ -810,6 +829,7 @@ export default {
     },
   },
   beforeUnmount() {
+    clearTimeout(this.artistArtRetry)
     this.milkdropBeats.stop()
     this.stopVisualizerEvents()
     clearInterval(this.milkdropTimer)
@@ -997,7 +1017,8 @@ export default {
      * first, so the previous artist's image never sits behind a new song
      * while this one is still in flight. Same stale-response guard as
      * loadColor() above, keyed on the artist. */
-    async loadArtistBackground(artist: string) {
+    async loadArtistBackground(artist: string, attempt = 0) {
+      clearTimeout(this.artistArtRetry)
       // A preloaded answer (see preloadNext) is used before any await, so the
       // new backdrop - and with it the hidden artwork - is there on the first
       // frame of the new track instead of dropping to the blurred cover while
@@ -1035,6 +1056,13 @@ export default {
         console.error('[now-playing] Fanart.tv lookup failed:', error)
       }
       if (this.currentArtist !== artist) return
+      if (!art?.background && attempt < ARTIST_ART_RETRIES) {
+        this.artistArtRetry = setTimeout(() => {
+          if (this.currentArtist === artist && !this.artistBackground) {
+            void this.loadArtistBackground(artist, attempt + 1)
+          }
+        }, ARTIST_ART_RETRY_MS)
+      }
       // Preload before setting it: the backdrop crossfades to the artist
       // image, and that only reads as a fade if the image is already
       // paintable when the swap happens.

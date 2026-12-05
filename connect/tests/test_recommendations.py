@@ -22,7 +22,10 @@ def _tmp_path(tmp_dir: str) -> str:
 def _disable_rate_limiter():
     # A name search followed by a url-rels lookup would otherwise sleep a
     # real 1.1s inside a single test. Nothing here tests the limit itself.
-    with patch.object(recommendations, "_MB_MIN_INTERVAL", 0.0):
+    with (
+        patch.object(recommendations, "_MB_MIN_INTERVAL", 0.0),
+        patch.object(recommendations, "_MB_MAX_RETRY_AFTER", 0.0),
+    ):
         yield
 
 
@@ -225,6 +228,32 @@ async def test_resolve_mbid_does_not_cache_transient_http_failure():
             client.get = AsyncMock(side_effect=lambda url, params=None: _mb_response(url, "mbid-1"))
             result = await recommendations.resolve_mbid("Radiohead")
             assert result == "mbid-1"
+
+
+async def test_resolve_mbid_retries_musicbrainz_busy_503():
+    """MusicBrainz's global limit refuses about half of all requests with a
+    503 and `retry-after: 1` (measured 2026-12-05); a second try a second
+    later usually gets through, so one 503 must not cost the artist its art."""
+    busy = httpx.Response(
+        503,
+        headers={"retry-after": "1", "x-ratelimit-zone": "global"},
+        request=httpx.Request("GET", recommendations._MB_SEARCH_URL),
+    )
+    with tempfile.TemporaryDirectory() as d, patch.object(recommendations, "_PATH", _tmp_path(d)):
+        get = AsyncMock(side_effect=[busy, _mb_response(recommendations._MB_SEARCH_URL, "mbid-1")])
+        with patch.object(recommendations._client, "get", get):
+            assert await recommendations.resolve_mbid("Elbow") == "mbid-1"
+    assert get.await_count == 2
+
+
+async def test_resolve_mbid_gives_up_after_the_retries_and_caches_nothing():
+    busy = httpx.Response(503, request=httpx.Request("GET", recommendations._MB_SEARCH_URL))
+    with tempfile.TemporaryDirectory() as d, patch.object(recommendations, "_PATH", _tmp_path(d)):
+        get = AsyncMock(return_value=busy)
+        with patch.object(recommendations._client, "get", get):
+            assert await recommendations.resolve_mbid("Elbow") is None
+        assert "elbow" not in recommendations._load_cache().get("mbid_by_name_v2", {})
+    assert get.await_count == recommendations._MB_ATTEMPTS
 
 
 # ── get_similar_artists ──────────────────────────────────────────────────

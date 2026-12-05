@@ -128,6 +128,52 @@ _client = httpx.AsyncClient(timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT}
 _MB_MIN_INTERVAL = 1.1
 _mb_lock = asyncio.Lock()
 _mb_last_call = 0.0
+# MusicBrainz answers 503 "currently busy" with `x-ratelimit-zone: global`
+# and `retry-after: 1` when its shared budget for every anonymous client is
+# spent - not this server's own rate, which _MB_MIN_INTERVAL already keeps.
+# Measured 2026-12-05: about half of all requests, at any pace (one every 4s
+# still drew them), and a second try a second later usually got through. So
+# a 503 is retried, after the delay it names, up to this many attempts.
+_MB_ATTEMPTS = 3
+_MB_MAX_RETRY_AFTER = 5.0
+
+
+def _retry_after(response: httpx.Response) -> float:
+    try:
+        seconds = float(response.headers.get("retry-after", ""))
+    except ValueError:
+        seconds = 1.0
+    return min(max(seconds, _MB_MIN_INTERVAL), _MB_MAX_RETRY_AFTER)
+
+
+async def _mb_request(url: str, params: dict, what: str, *, not_found: bool = False) -> dict | None:
+    """Every MusicBrainz request goes through here: paced by the shared
+    _mb_lock/_mb_last_call budget and retried on its global "busy" 503 (see
+    _MB_ATTEMPTS). The parsed answer, or None on a failure that outlasted the
+    retries - which callers must not cache (see resolve_mbid()). With
+    `not_found`, a 400/404 raises _MbNotFound instead: an answer, not a
+    failure."""
+    global _mb_last_call
+    async with _mb_lock:
+        for attempt in range(1, _MB_ATTEMPTS + 1):
+            wait = _MB_MIN_INTERVAL - (time.monotonic() - _mb_last_call)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            try:
+                r = await _client.get(url, params=params)
+                if not_found and r.status_code in (400, 404):
+                    raise _MbNotFound(url)
+                if r.status_code == 503 and attempt < _MB_ATTEMPTS:
+                    await asyncio.sleep(_retry_after(r))
+                    continue
+                r.raise_for_status()
+                return r.json()
+            except (httpx.HTTPError, ValueError) as e:
+                logger.warning(f"[recommendations] MusicBrainz {what} failed: {e}")
+                return None
+            finally:
+                _mb_last_call = time.monotonic()
+    return None
 
 
 def _load_cache() -> dict:
@@ -204,23 +250,13 @@ async def resolve_mbid(name: str) -> str | None:
     if isinstance(cached, str):
         return cached
 
-    global _mb_last_call
-    async with _mb_lock:
-        wait = _MB_MIN_INTERVAL - (time.monotonic() - _mb_last_call)
-        if wait > 0:
-            await asyncio.sleep(wait)
-        try:
-            r = await _client.get(
-                _MB_SEARCH_URL,
-                params={"query": f"artist:{_phrase(name)}", "fmt": "json", "limit": "5"},
-            )
-            r.raise_for_status()
-            data = r.json()
-        except httpx.HTTPError as e:
-            logger.warning(f"[recommendations] MusicBrainz search failed for {name!r}: {e}")
-            return None
-        finally:
-            _mb_last_call = time.monotonic()
+    data = await _mb_request(
+        _MB_SEARCH_URL,
+        {"query": f"artist:{_phrase(name)}", "fmt": "json", "limit": "5"},
+        f"search for {name!r}",
+    )
+    if data is None:
+        return None
 
     artists = data.get("artists") or []
     # MusicBrainz's Lucene query matches the name as a word anywhere in an
@@ -291,22 +327,11 @@ async def _fetch_url_rels(mbid: str) -> list[str] | None:
     a burst of 503s here was once cached as this mbid's *permanent* answer
     (just the musicbrainz self-link, everything else missing forever
     after), long after MusicBrainz itself had recovered."""
-    global _mb_last_call
-    async with _mb_lock:
-        wait = _MB_MIN_INTERVAL - (time.monotonic() - _mb_last_call)
-        if wait > 0:
-            await asyncio.sleep(wait)
-        try:
-            r = await _client.get(
-                f"{_MB_SEARCH_URL}{mbid}", params={"inc": "url-rels", "fmt": "json"}
-            )
-            r.raise_for_status()
-            data = r.json()
-        except httpx.HTTPError as e:
-            logger.warning(f"[recommendations] MusicBrainz url-rels lookup failed for {mbid}: {e}")
-            return None
-        finally:
-            _mb_last_call = time.monotonic()
+    data = await _mb_request(
+        f"{_MB_SEARCH_URL}{mbid}", {"inc": "url-rels", "fmt": "json"}, f"url-rels lookup for {mbid}"
+    )
+    if data is None:
+        return None
 
     # Not every relation is a URL one (e.g. "member of band" points at
     # another artist entity), so a missing resource is skipped, not an error.
@@ -538,22 +563,9 @@ async def _mb_get(path: str, params: dict[str, str]) -> dict | None:
     """One MusicBrainz request under the shared rate limit (see
     resolve_mbid()). None when the request failed; _MbNotFound when
     MusicBrainz answered that there is no such entity."""
-    global _mb_last_call
-    async with _mb_lock:
-        wait = _MB_MIN_INTERVAL - (time.monotonic() - _mb_last_call)
-        if wait > 0:
-            await asyncio.sleep(wait)
-        try:
-            r = await _client.get(f"{_MB_BASE_URL}{path}", params={**params, "fmt": "json"})
-            if r.status_code in (400, 404):
-                raise _MbNotFound(path)
-            r.raise_for_status()
-            return r.json()
-        except (httpx.HTTPError, ValueError) as e:
-            logger.warning(f"[recommendations] MusicBrainz request failed for {path}: {e}")
-            return None
-        finally:
-            _mb_last_call = time.monotonic()
+    return await _mb_request(
+        f"{_MB_BASE_URL}{path}", {**params, "fmt": "json"}, f"request for {path}", not_found=True
+    )
 
 
 # An album and its title track share a name ("Born This Way" is both), so

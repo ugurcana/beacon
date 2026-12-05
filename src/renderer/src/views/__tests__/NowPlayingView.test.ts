@@ -1173,6 +1173,51 @@ describe('NowPlayingView artist background', () => {
     expect(backgroundOf(wrapper)).toBe('https://assets.fanart.tv/bg.jpg')
   })
 
+  it('asks again when the lookup came back empty, while the artist is still on', async () => {
+    // MusicBrainz refuses about half of all requests when its global limit is
+    // spent; one refusal must not leave the song without a background.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    vi.mocked(getArtistArt)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue({
+        banner: null,
+        background: 'https://assets.fanart.tv/bg.jpg',
+        backgrounds: ['https://assets.fanart.tv/bg.jpg'],
+        logo: null,
+      })
+    const { wrapper } = await mountView()
+    usePlaybackStore().setQueue([makeSong('a', { artist: 'Elbow' })], 0)
+    await flushPromises()
+    expect(backgroundOf(wrapper)).toBeNull()
+
+    await vi.advanceTimersByTimeAsync(15_000)
+    await flushPromises()
+
+    expect(getArtistArt).toHaveBeenCalledTimes(2)
+    expect(backgroundOf(wrapper)).toBe('https://assets.fanart.tv/bg.jpg')
+  })
+
+  it("looks up a radio song's artist from the station's title", async () => {
+    await mountView()
+    usePlaybackStore().radioStation = {
+      id: '',
+      name: 'Chill FM',
+      streamUrl: 'https://stream.example/chill',
+      homePageUrl: null,
+    }
+    useRadioMetadataStore().nowPlaying = 'Elbow - Mirrorball'
+    await flushPromises()
+    expect(getArtistArt).toHaveBeenLastCalledWith('Elbow')
+
+    // The next song on the station: no song changes, only the title.
+    useRadioMetadataStore().nowPlaying = 'Bonobo - Kerala'
+    await flushPromises()
+    expect(getArtistArt).toHaveBeenLastCalledWith('Bonobo')
+  })
+
   it('tells the room lights which picture is in the foreground', async () => {
     const { wrapper } = await mountWithBackground()
     expect(reportForegroundPicture).toHaveBeenLastCalledWith('a', 'https://assets.fanart.tv/bg.jpg')
