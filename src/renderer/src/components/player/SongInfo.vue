@@ -15,7 +15,7 @@
     <cover-art v-if="currentSong" :cover-art-id="currentSong.coverArtId" :size="48" class="cover" />
     <cover-art
       v-else-if="playbackStore.radioStation"
-      :src="radioCoverUrl"
+      :image-url="radioCoverUrl"
       :radio-favicon="radioCoverUrl ? null : radioFavicon"
       :size="48"
       fallback-icon="mdi-radio"
