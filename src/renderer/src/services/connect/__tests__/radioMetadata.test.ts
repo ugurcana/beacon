@@ -174,14 +174,14 @@ describe('radioMetadata', () => {
       })
     })
 
-    it('makes the cover path absolute and token-authed for an <img>', () => {
+    it('carries both the token and the session in the query for an <img>', () => {
       expect(
-        radioCoverSource('/radio-metadata/cover?v=abc', 'http://localhost:7071', 'a token'),
-      ).toBe('http://localhost:7071/radio-metadata/cover?v=abc&token=a%20token')
+        radioCoverSource('/radio-metadata/cover?v=abc', '/api', 'a token', 'sess 1'),
+      ).toBe('/api/radio-metadata/cover?v=abc&token=a%20token&session=sess%201')
     })
 
     it('passes a missing cover through as null', () => {
-      expect(radioCoverSource(null, 'http://localhost:7071', 'tok')).toBeNull()
+      expect(radioCoverSource(null, '/api', 'tok', 'sess')).toBeNull()
     })
   })
 

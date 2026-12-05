@@ -122,19 +122,28 @@ export async function fetchRadioMetadata(since?: number): Promise<RadioMetadata>
 }
 
 /** A RadioMetadata.coverUrl (a connect path, or null) turned into a URL an
- * <img> can load, or null. Built exactly like fanartImageUrl: on `apiUrl`
- * (connect's own location — nginx's `/api` on the web build, not the
- * Subsonic-proxy base), which is what CoverArt recognises as its own proxy
- * and fetches directly; a connectUrl-based URL would be treated as a foreign
- * image and re-proxied, which fails. The connect token rides in the query
- * because an <img> cannot send the header (require_token accepts it there). */
+ * <img> can load, or null. Built on `apiUrl` (connect's own location —
+ * nginx's `/api` on the web build, not the Subsonic-proxy base), which is
+ * what CoverArt recognises as its own proxy and fetches directly; a
+ * connectUrl-based URL would be treated as a foreign image and re-proxied.
+ *
+ * Both the token and the session id ride in the query, not headers: this is
+ * loaded by a plain <img> fetch (CoverArt's fetchDirect) that sends neither
+ * X-Connect-Token nor X-Connect-Session. /radio-metadata/cover is behind
+ * require_authenticated_session, which reads `session` from the query, so
+ * without it the request lands on the default session — which has no cover —
+ * and 401/404s. (fanart's image endpoint needs no session, which is why it
+ * never hit this.) */
 export function radioCoverSource(
   coverPath: string | null,
   apiUrl: string,
   connectToken: string,
+  sessionId: string,
 ): string | null {
   if (!coverPath) return null
-  return `${apiUrl}${coverPath}&token=${encodeURIComponent(connectToken)}`
+  const token = encodeURIComponent(connectToken)
+  const session = encodeURIComponent(sessionId)
+  return `${apiUrl}${coverPath}&token=${token}&session=${session}`
 }
 
 export interface RadioTitleHistoryPage {

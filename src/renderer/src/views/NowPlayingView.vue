@@ -598,6 +598,7 @@ export default {
         this.radioMeta.coverUrl,
         this.authStore.apiUrl,
         this.authStore.connectToken,
+        this.authStore.sessionId,
       )
     },
     colorTriplet(): string {
