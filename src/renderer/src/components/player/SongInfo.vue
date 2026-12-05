@@ -205,7 +205,7 @@ export default {
     radioCoverUrl(): string | null {
       return radioCoverSource(
         this.radioMeta.coverUrl,
-        this.authStore.connectUrl,
+        this.authStore.apiUrl,
         this.authStore.connectToken,
       )
     },

@@ -121,17 +121,20 @@ export async function fetchRadioMetadata(since?: number): Promise<RadioMetadata>
   }
 }
 
-/** A RadioMetadata.coverUrl (a connect path, or null) made into an absolute,
- * token-authed URL an <img> can load, or null. connect's /radio-metadata/cover
- * is behind the connect token, which it also accepts as a `?token=` query (the
- * same way /events does), since an <img> cannot send the header. */
+/** A RadioMetadata.coverUrl (a connect path, or null) turned into a URL an
+ * <img> can load, or null. Built exactly like fanartImageUrl: on `apiUrl`
+ * (connect's own location — nginx's `/api` on the web build, not the
+ * Subsonic-proxy base), which is what CoverArt recognises as its own proxy
+ * and fetches directly; a connectUrl-based URL would be treated as a foreign
+ * image and re-proxied, which fails. The connect token rides in the query
+ * because an <img> cannot send the header (require_token accepts it there). */
 export function radioCoverSource(
   coverPath: string | null,
-  connectUrl: string,
+  apiUrl: string,
   connectToken: string,
 ): string | null {
   if (!coverPath) return null
-  return `${connectUrl}${coverPath}&token=${encodeURIComponent(connectToken)}`
+  return `${apiUrl}${coverPath}&token=${encodeURIComponent(connectToken)}`
 }
 
 export interface RadioTitleHistoryPage {
