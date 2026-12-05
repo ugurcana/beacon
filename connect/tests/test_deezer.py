@@ -2,6 +2,7 @@
 and genre objects, picking the right artist, its in-body errors, and the
 route's mapping of failures onto status codes."""
 
+import asyncio
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -595,3 +596,123 @@ async def test_a_share_link_that_does_not_redirect_is_no_playlist():
     page = httpx.Response(200, request=httpx.Request("GET", "https://link.deezer.com/s/abc"))
     with patch.object(deezer._client, "get", AsyncMock(return_value=page)):
         assert await deezer._playlist_id_from_link("https://link.deezer.com/s/abc") is None
+
+
+# ── fallback artwork ─────────────────────────────────────────────────────────
+
+# Captured at import, before conftest's _offline_deezer_artwork stubs them for
+# every test: these tests are the ones about the real lookups.
+_REAL_FIND_TRACK_COVER = deezer._find_track_cover
+_REAL_FIND_ARTIST_PICTURE = deezer._find_artist_picture
+
+_COVER = "https://cdn-images.dzcdn.net/images/cover/157d0aa3/1000x1000-000000-80-0-0.jpg"
+_NO_COVER = "https://cdn-images.dzcdn.net/images/cover//1000x1000-000000-80-0-0.jpg"
+_PHOTO = "https://cdn-images.dzcdn.net/images/artist/0d58cfbc/1000x1000-000000-80-0-0.jpg"
+_NO_PHOTO = "https://cdn-images.dzcdn.net/images/artist//1000x1000-000000-80-0-0.jpg"
+
+
+@pytest.fixture
+def real_artwork(monkeypatch):
+    monkeypatch.setattr(deezer, "_find_track_cover", _REAL_FIND_TRACK_COVER)
+    monkeypatch.setattr(deezer, "_find_artist_picture", _REAL_FIND_ARTIST_PICTURE)
+
+
+def _cover_hit(title: str, artist: str, cover: str = _COVER, **extra) -> dict:
+    return _track(title, artist, album={"cover_xl": cover}, **extra)
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Moya Brennan - To the Water", ("Moya Brennan", "To the Water")),
+        ("Artist - Song - Live", ("Artist", "Song - Live")),
+        ("The Morning Show", None),
+        ("Artist - ", None),
+        (" - Song", None),
+    ],
+)
+def test_split_title_needs_an_artist_and_a_track(title, expected):
+    assert deezer.split_title(title) == expected
+
+
+async def test_track_cover_is_the_named_artists_song_not_the_top_hit(real_artwork):
+    data = {
+        "data": [
+            _cover_hit("To the Water", "Someone Else", cover=_NO_COVER),
+            _cover_hit("To The Water (Album Version)", "Moya Brennan", title_short="To The Water"),
+        ]
+    }
+    with _patch_get(data):
+        assert await deezer.track_cover("Moya Brennan", "To the Water") == _COVER
+
+
+async def test_track_cover_skips_deezers_no_image_stand_in(real_artwork):
+    with _patch_get({"data": [_cover_hit("To the Water", "Moya Brennan", cover=_NO_COVER)]}):
+        assert await deezer.track_cover("Moya Brennan", "To the Water") is None
+
+
+async def test_track_cover_falls_back_to_the_first_performer(real_artwork):
+    """A radio credit names everyone; Deezer files the track under one."""
+    with _patch_get({"data": []}, {"data": [_cover_hit("To the Water", "Moya Brennan")]}) as get:
+        cover = await deezer.track_cover("Moya Brennan & Cormac De Barra", "To the Water")
+
+    assert cover == _COVER
+    assert get.await_args_list[1].kwargs["params"]["q"] == "Moya Brennan To the Water"
+
+
+async def test_track_cover_is_looked_up_once_per_title(real_artwork):
+    """Every client polls the title every eight seconds."""
+    with _patch_get({"data": [_cover_hit("To the Water", "Moya Brennan")]}) as get:
+        await deezer.track_cover("Moya Brennan", "To the Water")
+        assert await deezer.track_cover("moya brennan", "To The Water") == _COVER
+
+    assert get.await_count == 1
+
+
+async def test_a_failed_lookup_is_kept_only_briefly(real_artwork):
+    with patch.object(deezer._client, "get", AsyncMock(return_value=_response({}, status=503))):
+        assert await deezer.track_cover("Moya Brennan", "To the Water") is None
+
+    (expiry, value), *_ = deezer._artwork.values()
+    assert value is None
+    assert expiry - deezer.time.monotonic() <= deezer._ARTWORK_FAILED_TTL
+
+
+async def test_waiting_gives_up_but_the_answer_is_kept_for_the_next_ask(real_artwork):
+    """The radio poll does not wait for a slow Deezer; the next one finds it."""
+    release = asyncio.Event()
+
+    async def slow_get(*args, **kwargs):
+        await release.wait()
+        return _response({"data": [_cover_hit("To the Water", "Moya Brennan")]})
+
+    with patch.object(deezer._client, "get", AsyncMock(side_effect=slow_get)) as get:
+        assert await deezer.track_cover("Moya Brennan", "To the Water", wait=0.01) is None
+        release.set()
+        assert await deezer.track_cover("Moya Brennan", "To the Water") == _COVER
+
+    assert get.await_count == 1
+
+
+async def test_artist_picture_is_the_exact_match_with_the_most_fans(real_artwork):
+    data = {
+        "data": [
+            {"name": "Radiohead", "nb_fan": 484, "picture_xl": _NO_PHOTO},
+            {"name": "Radiohead Tribute", "nb_fan": 9_000_000, "picture_xl": _COVER},
+            {"name": "Radiohead", "nb_fan": 4_136_243, "picture_xl": _PHOTO},
+        ]
+    }
+    with _patch_get(data):
+        assert await deezer.artist_picture("radiohead") == _PHOTO
+
+
+async def test_artist_picture_is_none_without_an_exact_match(real_artwork):
+    with _patch_get({"data": [{"name": "Radiohead Tribute", "picture_xl": _PHOTO}]}):
+        assert await deezer.artist_picture("Radiohead") is None
+
+
+async def test_remembered_images_names_what_was_found(real_artwork):
+    with _patch_get({"data": [{"name": "Radiohead", "picture_xl": _PHOTO}]}):
+        await deezer.artist_picture("Radiohead")
+
+    assert deezer.remembered_images() == {_PHOTO}

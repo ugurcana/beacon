@@ -64,6 +64,7 @@ from fastapi.responses import JSONResponse, Response
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
+from core import deezer
 from core.auth import require_token
 from core.paths import data_dir
 from core.playlist_url import resolve_stream_url
@@ -1342,12 +1343,29 @@ _HISTORY_FIRST_PAGE = 200
 _HISTORY_MAX_PAGE = 200
 
 
-def _now_playing_cover_path(session: SessionState) -> str | None:
-    """A connect path the player loads for the current radio track's cover,
-    or None when the station sent none. The `v` tag changes with the cover so
-    the player refetches on a track change; the bytes come from
-    /radio-metadata/cover, which proxies the station URL (see there)."""
-    cover = session.radio_cover_url
+# How long a poll waits for the Deezer cover lookup a new title starts. A
+# slower answer is kept, and the next poll (eight seconds on) hands it out.
+_COVER_LOOKUP_WAIT = 1.5
+# A cover is larger than a station logo (_MAX_BYTES): Deezer's are 1000px.
+_COVER_MAX_BYTES = 2 * 1024 * 1024
+
+
+async def _now_playing_cover(session: SessionState) -> str | None:
+    """The current radio track's cover: the station's own (its ICY StreamUrl)
+    when it sends one, else Deezer's for an "Artist - Track" title, else
+    None and the player shows the station logo."""
+    if session.radio_cover_url:
+        return session.radio_cover_url
+    parts = deezer.split_title(session.radio_title or "")
+    if parts is None:
+        return None
+    return await deezer.track_cover(*parts, wait=_COVER_LOOKUP_WAIT)
+
+
+def _cover_path(cover: str | None) -> str | None:
+    """A connect path the player loads `cover` from, or None. The `v` tag
+    changes with the cover so the player refetches on a track change; the
+    bytes come from /radio-metadata/cover, which proxies it (see there)."""
     if not cover:
         return None
     tag = hashlib.sha256(cover.encode("utf-8")).hexdigest()[:16]
@@ -1408,7 +1426,7 @@ async def get_radio_metadata(
         # null while no station is current at all.
         "url": session.current_radio_station_url,
         "title": session.radio_title,
-        "cover_url": _now_playing_cover_path(session),
+        "cover_url": _cover_path(await _now_playing_cover(session)),
         "history": session.radio_title_log(
             since=since, limit=None if since is not None else _HISTORY_FIRST_PAGE
         ),
@@ -1431,15 +1449,15 @@ async def radio_now_playing_cover(
     session: SessionState = Depends(require_authenticated_session),
 ) -> Response:
     """Proxies the current radio track's cover — the station's ICY StreamUrl
-    (core/icy_metadata.py) — through connect. That URL is station-supplied and
+    (core/icy_metadata.py), or Deezer's for the title — through connect. That URL is station-supplied and
     untrusted, so it is never handed to the browser: doing so would leak the
     listener's IP to an arbitrary host and put an http image on an https page.
     `v` only busts the client/image cache on a track change; the bytes served
     are always the session's current cover. 404 when there is none, or when it
-    cannot be fetched as an image within _MAX_BYTES — the player falls back to
-    the station logo. (Fetched with the same _client as station logos, so it
+    cannot be fetched as an image within _COVER_MAX_BYTES — the player falls
+    back to the station logo. (Fetched with the same _client as station logos, so it
     shares their redirect behaviour.)"""
-    cover = session.radio_cover_url
+    cover = await _now_playing_cover(session)
     if not cover or not cover.lower().startswith(("http://", "https://")):
         return Response(status_code=404)
     try:
@@ -1449,7 +1467,7 @@ async def radio_now_playing_cover(
     content_type = resp.headers.get("content-type", "")
     if (
         resp.status_code != 200
-        or len(resp.content) > _MAX_BYTES
+        or len(resp.content) > _COVER_MAX_BYTES
         or not content_type.startswith("image/")
     ):
         return Response(status_code=404)

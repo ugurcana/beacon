@@ -47,7 +47,7 @@ import time
 import httpx
 from PIL import Image
 
-from core import api_keys
+from core import api_keys, deezer
 from core.paths import data_dir
 from core.recommendations import cached_mbids, first_artist, names_by_mbid, resolve_mbid
 from lyrics.shared import USER_AGENT
@@ -171,7 +171,11 @@ def _save_cache(cache: dict) -> None:
     except Exception as e:
         logger.error(f"[fanart] Could not write the metadata cache: {e}")
         return
-    wanted = {os.path.basename(_image_path(url)) for v in live.values() for url in _urls(v["art"])}
+    urls = {url for v in live.values() for url in _urls(v["art"])}
+    # A Deezer photo get_artist_art() serves is stored here too, but no
+    # Fanart.tv entry lists it.
+    urls |= deezer.remembered_images()
+    wanted = {os.path.basename(_image_path(url)) for url in urls}
     try:
         for name in os.listdir(_IMAGE_DIR):
             # A scaled copy ("<hash>.w1280") goes with its image.
@@ -313,9 +317,26 @@ def _answer(mbid: str, art: dict | None) -> dict | None:
 
 
 async def get_artist_art(name: str) -> dict | None:
-    """{banner, background, backgrounds, logo} for an artist, or None when
-    there is nothing to show (no MBID, no art) or Fanart.tv could not be
-    reached. Cache-first, memory then disk.
+    """{banner, banners, background, backgrounds, logo} for an artist, or
+    None when there is nothing to show. Fanart.tv's, with Deezer's photo of
+    the artist as the background when Fanart.tv has none - an artist it does
+    not cover, or one MusicBrainz could not resolve (its rate limit answers
+    503 under load), which Fanart.tv cannot be asked about at all. Deezer
+    needs no MBID."""
+    art = await _fanart_art(name)
+    if art and art.get("background"):
+        return art
+    picture = await deezer.artist_picture(name)
+    if not picture:
+        return art
+    base = art or {"banner": None, "banners": [], "logo": None}
+    return {**base, "background": picture, "backgrounds": [picture]}
+
+
+async def _fanart_art(name: str) -> dict | None:
+    """Fanart.tv's art for an artist, or None when there is nothing to show
+    (no MBID, no art) or Fanart.tv could not be reached. Cache-first, memory
+    then disk.
 
     A personal key is not required: Beacon's own project key fetches the
     images on its own, just with Fanart.tv's slower project-level cache. An
@@ -437,17 +458,18 @@ def stored_images(names: list[str] | None = None, kind: str = "background") -> l
 
 # ── image bytes ──────────────────────────────────────────────────────────────
 
-# Only Fanart.tv's own image hosts may be fetched through get_image() below.
-# The URLs come from Fanart.tv's API, but the route that serves them is
-# reachable by anyone with the token, and an open image proxy is an SSRF
-# hole (a caller passing http://169.254.169.254/...). An allowlist is the
-# cheap fix; the Fanart.tv CDN has been assets.fanart.tv, and this tolerates
-# a subdomain change.
-_ALLOWED_IMAGE_SUFFIX = ".fanart.tv"
+# Only Fanart.tv's own image hosts, and Deezer's for the artist photos
+# get_artist_art() falls back to, may be fetched through image() below. The
+# URLs come from those APIs, but the route that serves them is reachable by
+# anyone with the token, and an open image proxy is an SSRF hole (a caller
+# passing http://169.254.169.254/...). An allowlist is the cheap fix; the
+# Fanart.tv CDN has been assets.fanart.tv and Deezer's cdn-images.dzcdn.net,
+# and matching on the domain tolerates a subdomain change.
+_ALLOWED_IMAGE_SUFFIXES = (".fanart.tv", ".dzcdn.net")
 
 
 def is_allowed_image_url(url: str) -> bool:
-    """Whether this is a Fanart.tv image URL this backend may fetch."""
+    """Whether this is a Fanart.tv or Deezer image URL this backend may fetch."""
     try:
         parsed = httpx.URL(url)
     except (httpx.InvalidURL, ValueError):
@@ -455,7 +477,9 @@ def is_allowed_image_url(url: str) -> bool:
     if parsed.scheme != "https":
         return False
     host = parsed.host or ""
-    return host == _ALLOWED_IMAGE_SUFFIX.lstrip(".") or host.endswith(_ALLOWED_IMAGE_SUFFIX)
+    return any(
+        host == suffix.lstrip(".") or host.endswith(suffix) for suffix in _ALLOWED_IMAGE_SUFFIXES
+    )
 
 
 # The widths connect scales an image down to on request, for a screen that

@@ -1148,7 +1148,7 @@ export default {
       'Scopri nella Home usa artisti simili a ciò che ascolti davvero, cercati su MusicBrainz, ListenBrainz e Deezer - questo condivide con loro uno o due nomi di artisti della tua libreria. Disattivato mostra album casuali; aprire la pagina di un artista continua comunque a cercare quel singolo artista.',
     fanartEnabled: 'Immagini artista da Fanart.tv',
     fanartEnabledHint:
-      'Mostra sfondi e loghi artista di Fanart.tv nelle pagine artista e in «In riproduzione». Beacon si identifica con la propria chiave di progetto, quindi funziona senza configurare nulla; una chiave personale tiene le richieste sul tuo limite.',
+      'Mostra sfondi e loghi artista di Fanart.tv nelle pagine artista e in «In riproduzione», con la foto dell’artista da Deezer dove Fanart.tv non ha uno sfondo. Beacon si identifica con la propria chiave di progetto, quindi funziona senza configurare nulla; una chiave personale tiene le richieste sul tuo limite.',
     listenbrainzUsername: 'Nome utente ListenBrainz',
     lastfmUsername: 'Nome utente Last.fm',
     lastfmUsernameHint:
@@ -1673,9 +1673,9 @@ export default {
       deezer: {
         name: 'Deezer',
         purpose:
-          "Trova foto e pagina dell'artista per un artista suggerito e per la pagina dell'artista che hai aperto, che i consigli siano attivi o no, e riempie una playlist con le classifiche Deezer, i top brani o il mix di un artista, o una playlist Deezer, e riproduce anteprime di 30 secondi di un brano nel generatore di playlist o dei brani più famosi di un artista suggerito. Nella pagina di un album, trova la sua edizione su Deezer per mostrare quali brani mancano alla tua libreria, con le loro anteprime.",
+          "Trova foto e pagina dell'artista per un artista suggerito e per la pagina dell'artista che hai aperto, che i consigli siano attivi o no, e riempie una playlist con le classifiche Deezer, i top brani o il mix di un artista, o una playlist Deezer, e riproduce anteprime di 30 secondi di un brano nel generatore di playlist o dei brani più famosi di un artista suggerito. Nella pagina di un album, trova la sua edizione su Deezer per mostrare quali brani mancano alla tua libreria, con le loro anteprime. Trova anche la copertina del brano in onda su una radio quando l'emittente non la invia, e la foto dell'artista dietro «In riproduzione» e nelle pagine artista quando Fanart.tv non ne ha.",
         sends:
-          "Il nome dell'artista cercato: uno suggerito, quello di cui hai aperto la pagina, oppure quello chiesto al generatore di playlist, e ciò che scrivi nella sua ricerca di playlist. Per le classifiche solo il genere; Deezer ricava il paese da dove si trova il server di Beacon. Per un'anteprima, artista e titolo del brano; l'anteprima la scarica il server di Beacon e la riproduce come qualsiasi altro brano, quindi Deezer non vede questo dispositivo. Per i brani mancanti di un album, l'artista e il titolo dell'album.",
+          "Il nome dell'artista cercato: uno suggerito, quello di cui hai aperto la pagina, oppure quello chiesto al generatore di playlist, e ciò che scrivi nella sua ricerca di playlist. Per le classifiche solo il genere; Deezer ricava il paese da dove si trova il server di Beacon. Per un'anteprima, artista e titolo del brano; l'anteprima la scarica il server di Beacon e la riproduce come qualsiasi altro brano, quindi Deezer non vede questo dispositivo. Per i brani mancanti di un album, l'artista e il titolo dell'album. Per la copertina di una radio, artista e titolo del brano in onda; per la foto di un artista, il suo nome.",
       },
       wikidata: {
         name: 'Wikidata',

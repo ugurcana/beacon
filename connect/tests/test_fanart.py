@@ -899,3 +899,76 @@ def test_the_image_route_scales_for_a_small_screen(client, key):
 
 def test_a_url_that_does_not_parse_is_not_fetched():
     assert not fanart.is_allowed_image_url("https://assets.fanart.tv:abc/x.jpg")
+
+
+# ── Deezer fallback ──────────────────────────────────────────────────────────
+
+_DEEZER_PHOTO = "https://cdn-images.dzcdn.net/images/artist/0d58cfbc/1000x1000-000000-80-0-0.jpg"
+
+
+def _deezer_photo(photo: str | None = _DEEZER_PHOTO):
+    from core import deezer
+
+    return patch.object(deezer, "artist_picture", AsyncMock(return_value=photo))
+
+
+async def test_an_artist_fanart_cannot_find_gets_deezers_photo():
+    """MusicBrainz could not resolve the name (or answered 503), so
+    Fanart.tv was never asked; Deezer needs no MBID."""
+    with _with_mbid(None), _deezer_photo():
+        art = await fanart.get_artist_art("Moya Brennan")
+
+    assert art == {
+        "banner": None,
+        "banners": [],
+        "logo": None,
+        "background": _DEEZER_PHOTO,
+        "backgrounds": [_DEEZER_PHOTO],
+    }
+
+
+async def test_fanart_banner_is_kept_alongside_deezers_background():
+    payload = {"artistbanner": [{"url": "banner", "likes": "1"}]}
+    with _with_mbid(), _with_get(_response(200, payload)), _deezer_photo():
+        art = await fanart.get_artist_art("Cher")
+
+    assert art["banner"] == "banner"
+    assert art["background"] == _DEEZER_PHOTO
+
+
+async def test_fanarts_own_background_wins_and_deezer_is_not_asked():
+    payload = {"artistbackground": [{"url": "bg", "likes": "1"}]}
+    with _with_mbid(), _with_get(_response(200, payload)), _deezer_photo() as photo:
+        art = await fanart.get_artist_art("Cher")
+
+    assert art["background"] == "bg"
+    photo.assert_not_awaited()
+
+
+async def test_no_art_anywhere_is_still_none():
+    with _with_mbid(None), _deezer_photo(None):
+        assert await fanart.get_artist_art("Nobody") is None
+
+
+@pytest.mark.parametrize(
+    ("url", "allowed"),
+    [
+        (_DEEZER_PHOTO, True),
+        ("https://e-cdns-images.dzcdn.net/images/artist/x/1000x1000.jpg", True),
+        ("http://cdn-images.dzcdn.net/images/artist/x/1000x1000.jpg", False),
+        ("https://dzcdn.net.evil.example/x.jpg", False),
+    ],
+)
+def test_deezers_image_cdn_is_allowed_over_https_only(url, allowed):
+    assert fanart.is_allowed_image_url(url) is allowed
+
+
+def test_pruning_keeps_the_deezer_photo_being_served():
+    from core import deezer
+
+    fanart.store_image(_DEEZER_PHOTO, b"photo")
+    deezer._artwork["artist:moya brennan"] = (time.monotonic() + 60, _DEEZER_PHOTO)
+
+    fanart._save_cache({})
+
+    assert fanart.get_cached_image(_DEEZER_PHOTO) == b"photo"

@@ -1664,6 +1664,60 @@ def test_radio_metadata_cover_proxies_the_stations_image(client, default_session
     get.assert_awaited_once_with("https://cdn.example/c.jpg")
 
 
+_DEEZER_COVER = "https://cdn-images.dzcdn.net/images/cover/157d0aa3/1000x1000-000000-80-0-0.jpg"
+
+
+def _deezer_cover(cover: str | None = _DEEZER_COVER):
+    from core import deezer
+
+    return patch.object(deezer, "_find_track_cover", AsyncMock(return_value=cover))
+
+
+def test_radio_metadata_looks_the_cover_up_on_deezer_when_the_station_sends_none(
+    client, default_session
+):
+    default_session.radio_title = "Moya Brennan - To the Water"
+
+    with _deezer_cover() as find:
+        body = client.get("/radio-metadata").json()
+
+    assert body["cover_url"].startswith("/radio-metadata/cover")
+    find.assert_awaited_once_with("Moya Brennan", "To the Water")
+
+
+def test_the_stations_own_cover_wins_over_deezer(client, default_session):
+    default_session.radio_title = "Moya Brennan - To the Water"
+    default_session.radio_cover_url = "https://cdn.example/c.jpg"
+
+    with _deezer_cover() as find:
+        client.get("/radio-metadata")
+
+    find.assert_not_awaited()
+
+
+def test_a_title_that_is_not_artist_and_track_is_not_looked_up(client, default_session):
+    default_session.radio_title = "The Morning Show"
+
+    with _deezer_cover() as find:
+        assert client.get("/radio-metadata").json()["cover_url"] is None
+
+    find.assert_not_awaited()
+
+
+def test_radio_metadata_cover_proxies_deezers_cover(client, default_session):
+    default_session.radio_title = "Moya Brennan - To the Water"
+    response = _fake_get_response(content_type="image/jpeg")
+
+    with (
+        _deezer_cover(),
+        patch.object(radio_mod._client, "get", AsyncMock(return_value=response)) as get,
+    ):
+        r = client.get("/radio-metadata/cover")
+
+    assert r.status_code == 200
+    get.assert_awaited_once_with(_DEEZER_COVER)
+
+
 def test_radio_metadata_returns_null_before_anything_has_been_seen(client, default_session):
     r = client.get("/radio-metadata")
     assert r.status_code == 200

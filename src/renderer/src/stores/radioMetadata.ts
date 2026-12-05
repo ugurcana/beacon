@@ -261,6 +261,9 @@ export const useRadioMetadataStore = defineStore('radioMetadata', {
           // the held entry, so its top row never runs ahead of the line
           // above it.
           if (metadata.title === this.nowPlaying || metadata.title === pendingTitle?.title) {
+            // A cover connect had to look up (Deezer, by the title) can land
+            // a poll after the title it belongs to.
+            if (metadata.title === this.nowPlaying) this.coverUrl = metadata.coverUrl
             if (pendingTitleTimer === null) this.applyDelta(metadata.history)
             else applyLog(metadata.title)
             return

@@ -14,13 +14,17 @@ request comes from, which here is the connect server's. For a server at home
 that is the listener's own country.
 """
 
+import asyncio
 import logging
 import re
+import time
 import unicodedata
+from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
 import httpx
 
+from core.recommendations import first_artist
 from lyrics.shared import USER_AGENT
 
 logger = logging.getLogger("connect.deezer")
@@ -270,17 +274,25 @@ def _plain(text: str) -> str:
 
 
 def _pick_preview(entries: list, artist: str, title: str) -> dict | None:
+    """_pick_track() among the hits that have a preview to play."""
+    return _pick_track(entries, artist, title, lambda entry: bool(entry.get("preview")))
+
+
+def _pick_track(
+    entries: list, artist: str, title: str, usable: Callable[[dict], bool]
+) -> dict | None:
     """The hit that really is this artist's song: the artist has to match,
     and the title in order of preference exactly as asked, then the same
     title in another version (title_short drops "(Radio Edit)", "(Remix)"),
     then as the start of a longer title. Deezer ranks a popular remix above
     the plain version, so the plain one is preferred whatever its rank; the
     most popular only decides within a tier. No hit rather than a wrong one
-    - a preview of a different song is worse than none."""
+    - a preview, or a cover, of a different song is worse than none. Only
+    hits `usable` accepts are considered."""
     want_artist, want_title = _plain(artist), _plain(title)
     as_asked, other_version, prefixed = [], [], []
     for entry in entries:
-        if not isinstance(entry, dict) or not entry.get("preview"):
+        if not isinstance(entry, dict) or not usable(entry):
             continue
         if _plain((entry.get("artist") or {}).get("name") or "") != want_artist:
             continue
@@ -429,3 +441,143 @@ async def get_album(artist: str, title: str) -> dict | None:
     # The edition's own title, which the player shows while a preview plays.
     tracks = [{**track, "album": title} for track in _album_tracks(data)]
     return {"id": album["id"], "title": title, "link": album.get("link") or "", "tracks": tracks}
+
+
+# ── Fallback artwork ─────────────────────────────────────────────────────
+# An album cover for a radio track, found by its "Artist - Track" title, and
+# an artist's photo - for when the station sends no cover of its own
+# (routes/radio.py) and Fanart.tv has no background (core/fanart.py). Each
+# name is looked up once and the answer kept in memory: a radio title is
+# asked about on every eight-second poll, by every client.
+
+_ARTWORK_FOUND_TTL = 7 * 86400.0
+_ARTWORK_MISSING_TTL = 6 * 3600.0
+# A failed request (Deezer's 50-per-5-seconds quota, a network blip) is
+# tried again soon, but not on the very next poll.
+_ARTWORK_FAILED_TTL = 300.0
+_ARTWORK_MAX_ENTRIES = 2000
+
+# key -> (monotonic expiry, image URL or None for "Deezer has none")
+_artwork: dict[str, tuple[float, str | None]] = {}
+_artwork_lookups: dict[str, asyncio.Task] = {}
+
+
+def _real_image(url: object) -> str | None:
+    """A Deezer image URL, or None for none at all or for Deezer's "no image"
+    stand-in: the same URL with the image's hash left out
+    (…/images/artist//1000x1000-…), which draws a blank grey square."""
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return None
+    return None if "//" in url.removeprefix("https://") else url
+
+
+def split_title(title: str) -> tuple[str, str] | None:
+    """A radio title's artist and track, or None when it is not
+    "Artist - Track" - a programme name or a jingle has nothing to look up."""
+    artist, separator, track = title.partition(" - ")
+    artist, track = artist.strip(), track.strip()
+    return (artist, track) if separator and artist and track else None
+
+
+def _names(artist: str) -> list[str]:
+    """The credit as given, then its first performer: "Moya Brennan &
+    Cormac De Barra" is filed on Deezer under Moya Brennan alone."""
+    return list(dict.fromkeys(name for name in (artist, first_artist(artist)) if name))
+
+
+async def _remembered(
+    key: str, lookup: Callable[[], Awaitable[str | None]], wait: float | None
+) -> str | None:
+    """The kept answer for `key`, else `lookup`'s - one lookup per key at a
+    time, however many callers ask. With `wait`, gives up after that many
+    seconds and returns None; the lookup carries on, and a later call finds
+    its answer kept."""
+    hit = _artwork.get(key)
+    if hit is not None and hit[0] > time.monotonic():
+        return hit[1]
+    task = _artwork_lookups.get(key)
+    if task is None:
+        task = asyncio.create_task(_remember(key, lookup))
+        _artwork_lookups[key] = task
+    if wait is None:
+        return await asyncio.shield(task)
+    done, _ = await asyncio.wait({task}, timeout=wait)
+    return task.result() if done else None
+
+
+async def _remember(key: str, lookup: Callable[[], Awaitable[str | None]]) -> str | None:
+    try:
+        value = await lookup()
+        ttl = _ARTWORK_FOUND_TTL if value else _ARTWORK_MISSING_TTL
+    except DeezerError as e:
+        value, ttl = None, _ARTWORK_MISSING_TTL if e.not_found else _ARTWORK_FAILED_TTL
+    except Exception:
+        # Artwork only ever dresses something that works without it.
+        logger.exception(f"[deezer] Artwork lookup failed for {key!r}")
+        value, ttl = None, _ARTWORK_FAILED_TTL
+    _artwork.pop(key, None)
+    _artwork[key] = (time.monotonic() + ttl, value)
+    while len(_artwork) > _ARTWORK_MAX_ENTRIES:
+        _artwork.pop(next(iter(_artwork)))
+    _artwork_lookups.pop(key, None)
+    return value
+
+
+async def track_cover(artist: str, title: str, wait: float | None = None) -> str | None:
+    """The 1000px album cover of this artist's track, or None when Deezer
+    has no such track or no cover for it. Matched like a preview
+    (_pick_track()): a cover of a different song is worse than none."""
+    key = f"track:{_plain(artist)}\x00{_plain(title)}"
+    return await _remembered(key, lambda: _find_track_cover(artist, title), wait)
+
+
+async def _find_track_cover(artist: str, title: str) -> str | None:
+    def cover(entry: dict) -> str | None:
+        return _real_image((entry.get("album") or {}).get("cover_xl"))
+
+    for name in _names(artist):
+        data = await _get("/search", q=f"{name} {title}", limit=_PREVIEW_CANDIDATES)
+        entry = _pick_track(data.get("data") or [], name, title, lambda e: bool(cover(e)))
+        if entry:
+            return cover(entry)
+    return None
+
+
+async def artist_picture(name: str, wait: float | None = None) -> str | None:
+    """The artist's 1000px photo, or None. Only an exact name match counts,
+    the one with the most fans among several (core/recommendations.py's
+    _fetch_deezer() has the "Radiohead" case for why search order is not
+    trusted) - a stranger's photo behind the music is worse than none."""
+    key = f"artist:{_plain(name)}"
+    return await _remembered(key, lambda: _find_artist_picture(name), wait)
+
+
+async def _find_artist_picture(name: str) -> str | None:
+    for candidate in _names(name):
+        data = await _get("/search/artist", q=candidate)
+        want = _plain(candidate)
+        exact = [
+            entry
+            for entry in data.get("data") or []
+            if isinstance(entry, dict)
+            and _plain(entry.get("name") or "") == want
+            and _real_image(entry.get("picture_xl"))
+        ]
+        if exact:
+            return max(exact, key=lambda entry: entry.get("nb_fan") or 0)["picture_xl"]
+    return None
+
+
+def remembered_images() -> set[str]:
+    """Every image URL a current answer names - for core/fanart.py, whose
+    image-cache pruning would otherwise delete the stored copy of a Deezer
+    photo it serves as an artist background."""
+    now = time.monotonic()
+    return {value for expiry, value in _artwork.values() if value and expiry > now}
+
+
+def reset_artwork_for_tests() -> None:
+    for task in _artwork_lookups.values():
+        task.cancel()
+    _artwork_lookups.clear()
+    _artwork.clear()

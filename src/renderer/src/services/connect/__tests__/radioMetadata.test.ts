@@ -175,9 +175,9 @@ describe('radioMetadata', () => {
     })
 
     it('carries both the token and the session in the query for an <img>', () => {
-      expect(
-        radioCoverSource('/radio-metadata/cover?v=abc', '/api', 'a token', 'sess 1'),
-      ).toBe('/api/radio-metadata/cover?v=abc&token=a%20token&session=sess%201')
+      expect(radioCoverSource('/radio-metadata/cover?v=abc', '/api', 'a token', 'sess 1')).toBe(
+        '/api/radio-metadata/cover?v=abc&token=a%20token&session=sess%201',
+      )
     })
 
     it('passes a missing cover through as null', () => {

@@ -1150,7 +1150,7 @@ export default {
       'Entdecken auf der Startseite nutzt Künstler, die dem ähneln, was du tatsächlich hörst, nachgeschlagen bei MusicBrainz, ListenBrainz und Deezer - dabei werden ein bis zwei Künstlernamen aus deiner Bibliothek an diese Dienste übermittelt. Aus zeigt stattdessen zufällige Alben; die Seite eines Künstlers schlägt diesen einen Künstler weiterhin nach, so oder so.',
     fanartEnabled: 'Künstlerbilder von Fanart.tv',
     fanartEnabledHint:
-      'Zeigt Künstlerhintergründe und -logos von Fanart.tv auf Künstlerseiten und in „Läuft gerade“. Beacon weist sich mit seinem eigenen Projekt-Schlüssel aus, es funktioniert also ohne Einrichtung; ein persönlicher Schlüssel hält die Anfragen auf deinem eigenen Limit.',
+      'Zeigt Künstlerhintergründe und -logos von Fanart.tv auf Künstlerseiten und in „Läuft gerade“, mit dem Foto des Künstlers von Deezer, wo Fanart.tv keinen Hintergrund hat. Beacon weist sich mit seinem eigenen Projekt-Schlüssel aus, es funktioniert also ohne Einrichtung; ein persönlicher Schlüssel hält die Anfragen auf deinem eigenen Limit.',
     listenbrainzUsername: 'ListenBrainz-Benutzername',
     lastfmUsername: 'Last.fm-Benutzername',
     lastfmUsernameHint:
@@ -1674,9 +1674,9 @@ export default {
       deezer: {
         name: 'Deezer',
         purpose:
-          'Findet Foto und Künstlerseite zu einem vorgeschlagenen Künstler sowie zu der Künstlerseite, die du gerade geöffnet hast, unabhängig davon, ob Empfehlungen an sind, und füllt eine Playlist aus den Deezer-Charts, den Top-Titeln oder dem Mix eines Künstlers oder einer Deezer-Playlist, und spielt 30-Sekunden-Vorschauen eines Titels im Playlist-Baukasten oder der Top-Titel eines vorgeschlagenen Künstlers. Auf einer Albumseite findet es die Deezer-Ausgabe des Albums, um zu zeigen, welche seiner Titel deiner Bibliothek fehlen, samt Vorschau.',
+          'Findet Foto und Künstlerseite zu einem vorgeschlagenen Künstler sowie zu der Künstlerseite, die du gerade geöffnet hast, unabhängig davon, ob Empfehlungen an sind, und füllt eine Playlist aus den Deezer-Charts, den Top-Titeln oder dem Mix eines Künstlers oder einer Deezer-Playlist, und spielt 30-Sekunden-Vorschauen eines Titels im Playlist-Baukasten oder der Top-Titel eines vorgeschlagenen Künstlers. Auf einer Albumseite findet es die Deezer-Ausgabe des Albums, um zu zeigen, welche seiner Titel deiner Bibliothek fehlen, samt Vorschau. Außerdem findet es ein Albumcover zum aktuellen Song eines Radiosenders, wenn der Sender keines mitschickt, und das Foto des Künstlers hinter „Läuft gerade“ und auf Künstlerseiten, wenn Fanart.tv keines hat.',
         sends:
-          'Den Namen des nachgeschlagenen Künstlers: eines vorgeschlagenen, desjenigen, dessen Seite du geöffnet hast, oder des Künstlers, den du im Playlist-Baukasten angegeben hast, und was du dort in die Playlist-Suche tippst. Für Charts nur das Genre; das Land leitet Deezer aus dem Standort von Beacons Server ab. Für eine Vorschau Künstler und Titel; die Vorschau holt Beacons Server selbst und spielt sie wie jeden anderen Song ab, Deezer sieht dieses Gerät also nicht. Für die fehlenden Titel eines Albums Albumkünstler und Albumtitel.',
+          'Den Namen des nachgeschlagenen Künstlers: eines vorgeschlagenen, desjenigen, dessen Seite du geöffnet hast, oder des Künstlers, den du im Playlist-Baukasten angegeben hast, und was du dort in die Playlist-Suche tippst. Für Charts nur das Genre; das Land leitet Deezer aus dem Standort von Beacons Server ab. Für eine Vorschau Künstler und Titel; die Vorschau holt Beacons Server selbst und spielt sie wie jeden anderen Song ab, Deezer sieht dieses Gerät also nicht. Für die fehlenden Titel eines Albums Albumkünstler und Albumtitel. Für ein Radiocover Künstler und Titel, die der Sender gerade spielt; für ein Künstlerfoto den Namen des Künstlers.',
       },
       wikidata: {
         name: 'Wikidata',

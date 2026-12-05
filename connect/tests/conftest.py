@@ -378,6 +378,24 @@ def _isolate_radio_title_history(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _offline_deezer_artwork(monkeypatch):
+    """core/deezer.py's fallback artwork (a radio track's cover, an artist's
+    photo) is asked for by routes and modules that have nothing to do with
+    Deezer - the radio metadata poll, every Fanart.tv lookup - so by default
+    it finds nothing, without touching the network, and keeps no answer from
+    one test to the next. test_deezer.py restores the real lookups."""
+    from unittest.mock import AsyncMock
+
+    from core import deezer
+
+    deezer.reset_artwork_for_tests()
+    monkeypatch.setattr(deezer, "_find_track_cover", AsyncMock(return_value=None))
+    monkeypatch.setattr(deezer, "_find_artist_picture", AsyncMock(return_value=None))
+    yield
+    deezer.reset_artwork_for_tests()
+
+
+@pytest.fixture(autouse=True)
 def _isolate_radio_station_info_cache(tmp_path, monkeypatch):
     """core/radio_station_info.py keeps Radio Browser's answers in a file
     under CONNECT_DATA_DIR, resolved at import time - same reasoning as the

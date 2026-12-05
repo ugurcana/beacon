@@ -1138,7 +1138,7 @@ export default {
       "Discover on Home uses artists similar to what you actually listen to, looked up at MusicBrainz, ListenBrainz and Deezer - this shares a library artist name or two with them. Off falls back to random albums; opening an artist's own page still looks up that one artist either way.",
     fanartEnabled: 'Artist artwork from Fanart.tv',
     fanartEnabledHint:
-      "Shows Fanart.tv's artist backgrounds and logos on artist pages and in Now Playing. Beacon identifies itself with its own project key, so this works with no setup; a personal key keeps the requests on your own limit.",
+      "Shows Fanart.tv's artist backgrounds and logos on artist pages and in Now Playing, with the artist's photo from Deezer where Fanart.tv has no background. Beacon identifies itself with its own project key, so this works with no setup; a personal key keeps the requests on your own limit.",
     listenbrainzUsername: 'ListenBrainz username',
     lastfmUsername: 'Last.fm username',
     lastfmUsernameHint:
@@ -1659,9 +1659,9 @@ export default {
       deezer: {
         name: 'Deezer',
         purpose:
-          "Finding a photo and an artist page for a suggested artist and for the artist page you have open, whether or not recommendations are on, and filling a playlist from Deezer's charts, an artist's top tracks or mix, or a Deezer playlist, and playing 30-second previews of a track in the playlist builder or of a suggested artist's top tracks. On an album page, it finds the album's Deezer edition to show which of its songs your library is missing, with their previews.",
+          "Finding a photo and an artist page for a suggested artist and for the artist page you have open, whether or not recommendations are on, and filling a playlist from Deezer's charts, an artist's top tracks or mix, or a Deezer playlist, and playing 30-second previews of a track in the playlist builder or of a suggested artist's top tracks. On an album page, it finds the album's Deezer edition to show which of its songs your library is missing, with their previews. It also finds an album cover for a radio station's current song when the station sends none, and the artist's photo behind Now Playing and on artist pages when Fanart.tv has none.",
         sends:
-          "The name of the artist being looked up: a suggested one, the one whose page you have open, or the one you asked the playlist builder for, and what you type into its playlist search. A chart sends only the genre; Deezer picks the country from where Beacon's server is. For a preview, the artist and title of that track; Beacon's server fetches the preview itself and plays it like any other song, so Deezer does not see this device. For an album's missing songs, the album artist and title.",
+          "The name of the artist being looked up: a suggested one, the one whose page you have open, or the one you asked the playlist builder for, and what you type into its playlist search. A chart sends only the genre; Deezer picks the country from where Beacon's server is. For a preview, the artist and title of that track; Beacon's server fetches the preview itself and plays it like any other song, so Deezer does not see this device. For an album's missing songs, the album artist and title. For a radio cover, the artist and title the station is playing; for an artist photo, the artist's name.",
       },
       wikidata: {
         name: 'Wikidata',

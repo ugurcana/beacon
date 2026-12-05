@@ -749,6 +749,34 @@ describe('the radio metadata store', () => {
       expect(radioMeta.coverUrl).toBe('/radio-metadata/cover?v=abc')
     })
 
+    it('takes a cover that arrives a poll after its title', async () => {
+      const { radioMeta } = playChillFm()
+      engine.bufferedAhead = 0
+      const answer = {
+        url: 'https://stream.example/chill',
+        title: 'Artist - Track',
+        coverUrl: null as string | null,
+        history: [],
+        bitrate: null,
+        codec: null,
+        relayBitrate: null,
+        relayReason: null,
+        relayContentType: null,
+      }
+      vi.mocked(radioMetadata.fetchRadioMetadata).mockResolvedValue(answer)
+      await poll()
+      expect(radioMeta.coverUrl).toBeNull()
+
+      vi.mocked(radioMetadata.fetchRadioMetadata).mockResolvedValue({
+        ...answer,
+        coverUrl: '/radio-metadata/cover?v=late',
+      })
+      await poll()
+
+      expect(radioMeta.nowPlaying).toBe('Artist - Track')
+      expect(radioMeta.coverUrl).toBe('/radio-metadata/cover?v=late')
+    })
+
     it('clears the cover when the station is reset', () => {
       const { radioMeta } = playChillFm()
       radioMeta.coverUrl = '/radio-metadata/cover?v=abc'
