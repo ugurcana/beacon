@@ -98,6 +98,10 @@ class PlaybackService : MediaSessionService() {
             )
             .build()
         player.addListener(playerListener)
+        // Normally done on the first controller's connect (see
+        // MainActivity.connectToPlayer()); added here as well so the
+        // notification never depends on which side starts first.
+        addSession(session)
 
         instance = this
         mainHandler.post(ticker)

@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -37,6 +38,9 @@ import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -55,6 +59,8 @@ class MainActivity : Activity() {
     private var errorView: View? = null
     private var currentServer: String? = null
     private var checkGeneration = 0
+
+    private var playerController: ListenableFuture<MediaController>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,11 +84,19 @@ class MainActivity : Activity() {
             showWeb(server)
         }
 
-        try {
-            startService(Intent(this, PlaybackService::class.java))
-        } catch (error: IllegalStateException) {
-            Log.w(TAG, "Could not start the playback service", error)
-        }
+        connectToPlayer()
+    }
+
+    /** Connects this activity to PlaybackService as a media controller.
+     * Starting the service alone is not enough: Media3 only takes a session
+     * under its wing, posting the media notification and keeping the service
+     * in the foreground while it plays, once a controller has connected to
+     * it. Without that Android sees a background app and is free to freeze
+     * it, page and all, between two songs. */
+    private fun connectToPlayer() {
+        if (playerController != null) return
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        playerController = MediaController.Builder(this, token).buildAsync()
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -93,11 +107,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         webView?.onResume()
-        try {
-            startService(Intent(this, PlaybackService::class.java))
-        } catch (error: IllegalStateException) {
-            Log.w(TAG, "Could not start the playback service", error)
-        }
+        connectToPlayer()
     }
 
     override fun onPause() {
@@ -109,6 +119,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        playerController?.let(MediaController::releaseFuture)
+        playerController = null
         BridgeHub.detach()
         webView?.let {
             root.removeView(it)
@@ -232,6 +244,9 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
+        // Keeps the page's renderer as important as the app while hidden:
+        // with the screen off it is the page that starts the next song.
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         view.webViewClient = BeaconWebViewClient()
         view.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
