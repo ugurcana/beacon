@@ -4,7 +4,8 @@
  * advances - so the native side hands them here instead of acting on them.
  */
 
-export type AndroidRemoteAction = 'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'seek'
+export type AndroidRemoteAction =
+  'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'seek' | 'favorite'
 
 export interface AndroidRemoteCommand {
   action: AndroidRemoteAction

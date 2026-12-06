@@ -9,6 +9,7 @@ const playback = reactive({
     album: string
     duration: number
     coverArtId: string
+    starred: boolean
   } | null,
   radioStation: null as { name: string; homePageUrl?: string | null } | null,
   duration: 0,
@@ -45,11 +46,16 @@ vi.mock('@/stores/radioMetadata', () => ({
       },
     }),
 }))
+const capabilities = { favorites: true }
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ apiUrl: '/api', connectToken: 'tok', sessionId: 'sess' }),
+  useAuthStore: () => ({ apiUrl: '/api', connectToken: 'tok', sessionId: 'sess', capabilities }),
 }))
+const toggleFavorite = vi.fn().mockResolvedValue(undefined)
 vi.mock('@/stores/library', () => ({
-  useLibraryStore: () => ({ client: () => ({ coverArtUrl: () => '/rest/getCoverArt.view?id=1' }) }),
+  useLibraryStore: () => ({
+    client: () => ({ coverArtUrl: () => '/rest/getCoverArt.view?id=1' }),
+    toggleFavorite,
+  }),
 }))
 vi.mock('@/services/platform', () => ({ isAndroidApp: () => true }))
 
@@ -77,6 +83,7 @@ beforeEach(() => {
       album: 'An album',
       duration: 240,
       coverArtId: 'cover-1',
+      starred: false,
     },
     radioStation: null,
     duration: 240,
@@ -86,6 +93,7 @@ beforeEach(() => {
     radioGroupActive: false,
   })
   Object.assign(radioMeta, { nowPlaying: null, coverUrl: null })
+  capabilities.favorites = true
   bridge.setMetadata.mockClear()
   bridge.setAvailableCommands.mockClear()
 })
@@ -201,6 +209,47 @@ describe('Android media session', () => {
     remote.dispatchAndroidRemote({ action: 'toggle', position: 12 })
 
     expect(playback.togglePlay).toHaveBeenCalled()
+  })
+
+  it('gives the notification a heart that follows the song', async () => {
+    await start()
+    expect(lastMetadata().favorite).toBe(false)
+
+    playback.currentSong!.starred = true
+    notify()
+
+    expect(lastMetadata().favorite).toBe(true)
+  })
+
+  it('leaves the heart out for a station and on a server without favorites', async () => {
+    capabilities.favorites = false
+    await start()
+    expect(lastMetadata().favorite).toBeNull()
+
+    capabilities.favorites = true
+    playback.currentSong = null
+    playback.radioStation = { name: 'A station' }
+    notify()
+    expect(lastMetadata().favorite).toBeNull()
+  })
+
+  it('favorites the playing song from the notification heart', async () => {
+    const remote = await start()
+    const song = playback.currentSong
+
+    remote.dispatchAndroidRemote({ action: 'favorite' })
+
+    expect(toggleFavorite).toHaveBeenCalledWith('song', song)
+  })
+
+  it('ignores the heart while a station plays', async () => {
+    playback.currentSong = null
+    playback.radioStation = { name: 'A station' }
+    const remote = await start()
+
+    remote.dispatchAndroidRemote({ action: 'favorite' })
+
+    expect(toggleFavorite).not.toHaveBeenCalled()
   })
 
   it('clears the native metadata when nothing is playing', async () => {

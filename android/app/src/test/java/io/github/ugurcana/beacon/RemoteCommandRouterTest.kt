@@ -58,7 +58,7 @@ class RemoteCommandRouterTest {
     @Test
     fun `every action has the name the web side expects`() {
         assertEquals(
-            listOf("play", "pause", "toggle", "next", "previous", "seek"),
+            listOf("play", "pause", "toggle", "next", "previous", "seek", "favorite"),
             RemoteAction.entries.map { it.wire },
         )
     }

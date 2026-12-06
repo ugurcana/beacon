@@ -266,6 +266,7 @@ function isRemoteAction(action: unknown): action is AndroidRemoteAction {
     action === 'toggle' ||
     action === 'next' ||
     action === 'previous' ||
-    action === 'seek'
+    action === 'seek' ||
+    action === 'favorite'
   )
 }

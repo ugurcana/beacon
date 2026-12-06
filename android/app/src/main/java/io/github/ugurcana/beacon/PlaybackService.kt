@@ -16,8 +16,15 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionCommands
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
@@ -69,6 +76,11 @@ class PlaybackService : MediaSessionService() {
     private var artworkUrl: String? = null
     private var artworkData: ByteArray? = null
 
+    /** The playing song's heart in the notification: null when there is
+     * none to show (a station, a server without favorites). The page sends
+     * it with the metadata. */
+    private var favorite: Boolean? = null
+
     override fun onCreate() {
         super.onCreate()
         serverPreferences = ServerPreferences(this)
@@ -96,6 +108,7 @@ class PlaybackService : MediaSessionService() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
+            .setCallback(sessionCallback)
             .build()
         player.addListener(playerListener)
         // Normally done on the first controller's connect (see
@@ -207,6 +220,12 @@ class PlaybackService : MediaSessionService() {
             }
             val url = metadata.optString("artworkUrl").takeIf { it.isNotBlank() }
                 ?.let { resolveArtworkUrl(it) }
+            favorite = if (metadata.has("favorite") && !metadata.isNull("favorite")) {
+                metadata.optBoolean("favorite")
+            } else {
+                null
+            }
+            publishFavoriteButton()
             if (url != artworkUrl) {
                 artworkUrl = url
                 synchronized(artworkLock) { artworkData = null }
@@ -454,12 +473,75 @@ class PlaybackService : MediaSessionService() {
             // Untrusted controllers keep the read-only command set they
             // connected with; this only has to reach the notification,
             // lock screen and headset, which are trusted.
-            session.setAvailableCommands(
-                controller,
-                MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS,
-                commands,
-            )
+            session.setAvailableCommands(controller, sessionCommands(), commands)
         }
+    }
+
+    private val sessionCallback = object : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            // The heart is for the notification, lock screen and the
+            // system's own controllers; any other app gets the defaults.
+            if (!controller.isTrusted && !session.isMediaNotificationController(controller)) {
+                return super.onConnect(session, controller)
+            }
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands())
+                .setAvailablePlayerCommands(availableCommands())
+                .setMediaButtonPreferences(favoriteButtons())
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            val current = favorite
+            // Without the page there is nobody to tell the server.
+            if (customCommand.customAction != FAVORITE_ACTION || current == null ||
+                !BridgeHub.isAvailable()
+            ) {
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            }
+            // Flipped here at once; the page confirms it (or puts it back)
+            // with its next metadata.
+            favorite = !current
+            publishFavoriteButton()
+            BridgeHub.emit(BridgeJson.remote(RemoteCommand(RemoteAction.Favorite)))
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+    }
+
+    private fun sessionCommands(): SessionCommands =
+        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+            .add(favoriteCommand)
+            .build()
+
+    private fun favoriteButtons(): List<CommandButton> {
+        val starred = favorite ?: return emptyList()
+        return listOf(
+            CommandButton.Builder(
+                if (starred) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED,
+            )
+                .setDisplayName(getString(if (starred) R.string.remove_favorite else R.string.add_favorite))
+                .setSessionCommand(favoriteCommand)
+                .build(),
+        )
+    }
+
+    private var publishedFavorite: Boolean? = null
+    private var favoritePublished = false
+
+    private fun publishFavoriteButton() {
+        if (!::session.isInitialized) return
+        if (favoritePublished && publishedFavorite == favorite) return
+        favoritePublished = true
+        publishedFavorite = favorite
+        session.setMediaButtonPreferences(favoriteButtons())
     }
 
     private fun availableCommands(): Player.Commands {
@@ -570,6 +652,8 @@ class PlaybackService : MediaSessionService() {
         private const val PROGRESS_INTERVAL_MS = 250L
         private const val MAX_RECONNECT_ATTEMPTS = 8
         private const val MAX_ARTWORK_BYTES = 4 * 1024 * 1024
+        private const val FAVORITE_ACTION = "io.github.ugurcana.beacon.FAVORITE"
+        private val favoriteCommand = SessionCommand(FAVORITE_ACTION, Bundle.EMPTY)
 
         @Volatile
         var instance: PlaybackService? = null

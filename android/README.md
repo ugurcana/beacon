@@ -4,7 +4,9 @@ A small native shell around Beacon's own web UI. The WebView loads the server
 you already run, so the interface and its updates come from the server; only
 playback is native. ExoPlayer runs in a `MediaSessionService`, with the
 notification, lock-screen controls, Bluetooth/headset buttons, audio focus
-and screen-off playback handled by Android.
+and screen-off playback handled by Android. Every button, the notification's
+favorite heart included, is handed to the page as an event while the page
+is there; the page owns the queue and decides what it means.
 
 ## What it is not (phase 1)
 
@@ -47,6 +49,39 @@ docker run --rm --user "$(id -u):$(id -g)" \
   bash -lc "./gradlew --no-daemon assembleDebug testDebugUnitTest lint"
 ```
 
+
+## Local test builds
+
+For trying a change on a phone without a GitHub release:
+
+```bash
+scripts/android-dev-build.sh <keystore-dir> <out-dir>
+```
+
+It builds the release variant in the SDK image, signs it with
+`<keystore-dir>/beacon-release.jks` (the password is read from the
+keystore folder's `README.txt` and handed to Docker through a private env
+file, never the command line) and writes `<out-dir>/beacon.apk`. Each run
+takes the next dev build number for the current version: `versionCode` is
+`major·1000000 + minor·10000 + patch·100 + dev build`, so a test build
+installs over the release it is based on, and the next release installs over
+every test build. A dev build also turns on WebView debugging
+(`BuildConfig.DEV_BUILD`), so `chrome://inspect` or a DevTools client over
+`adb` can attach to the page.
+
+A change to the page (anything under `src/`) needs the server rebuilt too -
+the app loads the page from there.
+
+## With the screen off
+
+The page keeps running and receives the bridge's events, but Android
+throttles its timers and holds back the answers to its own network requests
+until the screen comes on. Anything that has to stay current in the
+background therefore goes through the app: the bridge's `httpGet`
+(`NativeHttp.kt`, same-origin GETs only) answered as an `httpResult` event,
+and ticks from the native player in place of timers. The case that found
+this is in
+`docs/investigations/phone-and-browser/android-radio-title-frozen-screen-off.md`.
 
 ## Signing
 

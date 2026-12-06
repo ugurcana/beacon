@@ -475,6 +475,10 @@ function announce(message: string): void {
 /** The highest personal rating, five stars. */
 const TOP_RATING = 5
 
+/** The favorite requests still on their way, per `kind:id` - see
+ * toggleFavorite(). */
+const favoriteChains = new Map<string, Promise<void>>()
+
 export const useLibraryStore = defineStore('library', {
   state: (): LibraryState => ({
     artists: [],
@@ -1340,18 +1344,44 @@ export const useLibraryStore = defineStore('library', {
       } else {
         await client.star(params)
       }
-      await this.fetchStarred()
+      // So every view showing the Favorites lists agrees - in the
+      // background, as nothing waiting on the heart needs them.
+      void this.fetchStarred().catch((error) =>
+        console.error('[library] Failed to refresh favorites:', error),
+      )
     },
 
-    /** Flips a song's, album's or artist's favorite on the server, then on
-     * the object itself - the way every heart in the app goes. The object
-     * is flipped, not whatever is showing by the time the answer is back:
-     * the current song can move on during the round trip. */
+    /** Flips a song's, album's or artist's favorite - the way every heart in
+     * the app goes. Shown at once and put back if the server refuses, like
+     * rate(): waiting for the answer made a slow server look like a heart
+     * that did nothing, and was pressed again. Presses on one item go to the
+     * server one after another, so they cannot arrive out of order. The
+     * object is flipped, not whatever is showing by the time the answer is
+     * back: the current song can move on during the round trip. */
     async toggleFavorite(kind: 'song' | 'album' | 'artist', item: Song | Album | Artist) {
       const wasStarred = item.starred
+      const previousRating = item.rating
       const key = kind === 'song' ? 'id' : kind === 'album' ? 'albumId' : 'artistId'
-      await this.toggleStar({ [key]: item.id, starred: wasStarred })
       this.markFavorite(item, !wasStarred)
+
+      const chainKey = `${kind}:${item.id}`
+      const sent = (favoriteChains.get(chainKey) ?? Promise.resolve())
+        .catch(() => {})
+        .then(() => this.toggleStar({ [key]: item.id, starred: wasStarred }))
+      favoriteChains.set(chainKey, sent)
+      try {
+        await sent
+      } catch (error) {
+        // Unless a later press has already put it back. The rating too,
+        // where the heart moved it (Plex, see markFavorite()).
+        if (item.starred !== wasStarred) {
+          this.markFavorite(item, wasStarred)
+          if (item.rating !== previousRating) this.markRating(item, previousRating)
+        }
+        throw error
+      } finally {
+        if (favoriteChains.get(chainKey) === sent) favoriteChains.delete(chainKey)
+      }
     },
 
     /** Local state only. Where a favorite is the top rating (Plex, see

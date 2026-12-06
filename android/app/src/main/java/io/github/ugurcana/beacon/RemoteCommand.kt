@@ -7,6 +7,9 @@ enum class RemoteAction(val wire: String) {
     Next("next"),
     Previous("previous"),
     Seek("seek"),
+
+    /** The notification's heart: favorites the playing song. */
+    Favorite("favorite"),
 }
 
 data class RemoteCommand(

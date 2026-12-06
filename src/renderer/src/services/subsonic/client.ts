@@ -24,6 +24,12 @@ import type {
 import { mapAlbum, mapArtist, mapPlaylist, mapRadioStation, mapSong } from './mappers'
 import type { Album, Artist, Playlist, RadioStation, Song } from '@/types/library'
 import type { LocalStreamQuality } from '@/services/streamQuality'
+import { nativeGet, nativeHttpAvailable } from '@/services/nativeHttp'
+
+interface SubsonicEnvelope {
+  status?: string
+  error?: { code?: number; message?: string }
+}
 
 const API_VERSION = '1.16.1'
 /** The `c` every request carries. */
@@ -136,17 +142,31 @@ export class SubsonicClient {
     return headers
   }
 
-  private async get<T>(endpoint: string, extra: Record<string, string> = {}): Promise<T> {
+  /** `viaAppWhenHidden`: in the Android app with the screen off, sent by the
+   * app itself (services/nativeHttp.ts), since the hidden page's own answer
+   * would only arrive once the screen is back on. Only for small answers -
+   * a heart pressed in the notification. */
+  private async get<T>(
+    endpoint: string,
+    extra: Record<string, string> = {},
+    { viaAppWhenHidden = false }: { viaAppWhenHidden?: boolean } = {},
+  ): Promise<T> {
     const params = this.authParams()
     for (const [key, value] of Object.entries(extra)) params.set(key, value)
+    const url = `${this.proxyBaseUrl}/rest/${endpoint}?${params.toString()}`
 
-    const response = await fetch(`${this.proxyBaseUrl}/rest/${endpoint}?${params.toString()}`, {
-      headers: this.requestHeaders(),
-    })
-    if (!response.ok) {
-      throw new SubsonicHttpError(response.status)
+    let data: { 'subsonic-response'?: SubsonicEnvelope }
+    if (viaAppWhenHidden && document.visibilityState === 'hidden' && nativeHttpAvailable()) {
+      const { status, body } = await nativeGet(url, this.requestHeaders())
+      if (status < 200 || status >= 300) throw new SubsonicHttpError(status)
+      data = JSON.parse(body)
+    } else {
+      const response = await fetch(url, { headers: this.requestHeaders() })
+      if (!response.ok) {
+        throw new SubsonicHttpError(response.status)
+      }
+      data = await response.json()
     }
-    const data = await response.json()
     const subsonic = data['subsonic-response']
     if (subsonic?.status !== 'ok') {
       throw new Error(`Subsonic error ${subsonic?.error?.code}: ${subsonic?.error?.message}`)
@@ -423,11 +443,11 @@ export class SubsonicClient {
   }
 
   async star(params: { id?: string; albumId?: string; artistId?: string }): Promise<void> {
-    await this.get('star.view', filterDefined(params))
+    await this.get('star.view', filterDefined(params), { viaAppWhenHidden: true })
   }
 
   async unstar(params: { id?: string; albumId?: string; artistId?: string }): Promise<void> {
-    await this.get('unstar.view', filterDefined(params))
+    await this.get('unstar.view', filterDefined(params), { viaAppWhenHidden: true })
   }
 
   /** Sets a song/album/artist's personal 1–5 star rating; 0 clears it.

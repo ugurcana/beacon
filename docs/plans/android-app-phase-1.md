@@ -1,5 +1,10 @@
 # Beacon for Android — phase 1 notes
 
+**Status:** shipped in 1.14.9 and in use; tested on a real phone from
+1.14.10 on - see [On the phone](#on-the-phone-11410-onwards) at the end for
+what that settled. The sections before it are the build notes as written
+before any device was available.
+
 Worked on `dev/remote-pairing-persist` from a clean tree. Nothing was
 committed or pushed, and no `gh` command touched the GitHub repository.
 
@@ -244,4 +249,43 @@ was not needed to make the build work and could not be verified here.
 Known limitation: `addJavascriptInterface` is visible to every frame,
 including the external source view's sandboxed iframe. Moving the bridge to
 `WebViewCompat.addWebMessageListener` with an origin allow-list would close
-that; it needs an async bridge protocol, so it is left for phase 2.
+that; it needs an async bridge protocol, so it is left for phase 2
+([backlog](../backlog/android/player-bridge-visible-to-iframes.md)).
+
+## On the phone (1.14.10 onwards)
+
+What the first real use settled, against the lists above:
+
+- **No notification, and the queue stopped after the first song (1.14.9).**
+  Nothing had connected a `MediaController` to the session, and Media3 only
+  posts the notification - and keeps the service in the foreground - for a
+  session with a connected controller. The queue stopping went away with
+  the same fix. `MainActivity` now
+  connects one (`connectToPlayer()`), and `PlaybackService` also calls
+  `addSession()` itself. Fixed in 1.14.10.
+- **The M4 question is answered: JavaScript does advance the queue with the
+  screen off.** Three songs and more in a row, phone locked; the `queueNext`
+  fallback is not needed.
+- **Verified on the phone:** the notification and lock-screen controls
+  (play/pause, previous/next, artwork), next from Bluetooth headphones, and
+  radio with the screen off for 20+ minutes. Not yet: a phone call,
+  unplugging headphones, seeking from the lock screen.
+- **A hidden page gets no network answers.** With the screen off the
+  WebView keeps running JavaScript and receives the bridge's events, but its
+  timers are throttled and the answers to its own requests are held back
+  until the screen comes on. Anything that must stay current in the
+  background goes through the app instead (`NativeHttp.kt`,
+  `services/nativeHttp.ts`): the radio title on the lock screen, and the
+  notification's favorite heart. The case is in
+  [investigations](../investigations/phone-and-browser/android-radio-title-frozen-screen-off.md).
+- **Swiping the app away does not reload its page** while it plays (the
+  service keeps the process). After a server update, Force stop - or the
+  page's own "new version" notice - picks it up.
+- **Local test builds** (`scripts/android-dev-build.sh`, see
+  `android/README.md`) sign with the release key and number themselves into
+  the last two digits of `versionCode`, so they install over releases and
+  the other way round. `DEV_BUILD` turns on WebView debugging, which is how
+  the investigation above was done.
+- **Added since:** Control desktop
+  ([its own notes](android-control-desktop.md)), live radio titles and a
+  favorite heart in the notification.

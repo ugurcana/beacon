@@ -462,6 +462,51 @@ describe('library mutations', () => {
       })
     })
 
+    it('shows the heart before the server has answered', async () => {
+      const library = useLibraryStore()
+      let answer!: () => void
+      stubClient({ star: vi.fn(() => new Promise<void>((resolve) => (answer = resolve))) })
+      const song = makeSong('s1', { starred: false })
+
+      const pending = library.toggleFavorite('song', song)
+
+      expect(song.starred).toBe(true)
+      await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
+      answer()
+      await pending
+      expect(song.starred).toBe(true)
+    })
+
+    it('sends quick presses in order, each for the state it showed', async () => {
+      const library = useLibraryStore()
+      const calls: string[] = []
+      let answerFirst!: () => void
+      stubClient({
+        star: vi.fn(() => {
+          calls.push('star')
+          return new Promise<void>((resolve) => (answerFirst = resolve))
+        }),
+        unstar: vi.fn(async () => {
+          calls.push('unstar')
+        }),
+      })
+      const song = makeSong('s1', { starred: false })
+
+      const first = library.toggleFavorite('song', song)
+      const second = library.toggleFavorite('song', song)
+      await vi.waitFor(() => expect(calls).toEqual(['star']))
+
+      // The unstar waits for the star's answer, or the two could cross.
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(calls).toEqual(['star'])
+      expect(song.starred).toBe(false)
+      answerFirst()
+      await Promise.all([first, second])
+
+      expect(calls).toEqual(['star', 'unstar'])
+      expect(song.starred).toBe(false)
+    })
+
     it('leaves the song as it was when the server refuses', async () => {
       const library = useLibraryStore()
       stubClient({ star: vi.fn().mockRejectedValue(new Error('nope')) })

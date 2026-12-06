@@ -36,7 +36,11 @@ shortcut.
 - **Shows the standard Android media notification and lock-screen controls.**
   Play, pause, previous, next and seeking go through Beacon's own playback
   logic, so radio groups step correctly and a live station reconnects rather
-  than resuming a stale buffer.
+  than resuming a stale buffer. A station's current song and cover follow
+  the music on the lock screen, with the screen off too.
+- **Favorites from the notification.** The heart next to the controls adds
+  the playing song to your favorites, or takes it out again - also from the
+  lock screen. It is not shown for radio.
 - **Uses the phone's media buttons and audio focus.** Headset and Bluetooth
   buttons work, a phone call pauses playback, and unplugging headphones pauses
   instead of playing out loud.
@@ -45,8 +49,11 @@ shortcut.
   them and then be put away.
 
 Because the app loads the server's own interface, an update you deploy to the
-server reaches the app the next time it opens. Only a change to the native
-player needs a new APK.
+server reaches the app without a new APK; only a change to the native player
+needs one. The app offers to reload when it notices a newer server version.
+While music plays, swiping the app away does not close it, so to load the new
+version at once, stop it in Android Settings → Apps → Beacon → **Force stop**
+and open it again.
 
 ## Controlling Beacon on your computer
 

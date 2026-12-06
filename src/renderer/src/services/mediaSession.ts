@@ -276,6 +276,9 @@ function initAndroidMediaSession(): void {
       case 'seek':
         if (position != null) void playback.seek(position)
         break
+      case 'favorite':
+        toggleCurrentFavorite()
+        break
     }
   })
 
@@ -310,8 +313,9 @@ function updateAndroidMetadata(): void {
     : radio
       ? androidRadioArtwork(radio, radioMeta?.coverUrl ?? null)
       : null
+  const favorite = song && useAuthStore().capabilities.favorites ? song.starred : null
   const key = song
-    ? `song:${song.id}:${artworkUrl ?? ''}`
+    ? `song:${song.id}:${artworkUrl ?? ''}:${favorite}`
     : radio
       ? `radio:${radio.name}:${nowPlaying ?? ''}:${group?.name ?? ''}:${artworkUrl ?? ''}`
       : null
@@ -333,8 +337,21 @@ function updateAndroidMetadata(): void {
       artworkUrl: artworkUrl ?? '',
       duration: song?.duration ?? 0,
       isLive: !!radio,
+      // The notification's heart; null leaves it out (a station, or a
+      // server without favorites).
+      favorite,
     }),
   )
+}
+
+/** The notification's heart. The song playing when it was pressed, even if
+ * the answer comes back after the next one has started. */
+function toggleCurrentFavorite(): void {
+  const song = usePlaybackStore().currentSong
+  if (!song || !useAuthStore().capabilities.favorites) return
+  useLibraryStore()
+    .toggleFavorite('song', song)
+    .catch((error) => console.error('[mediaSession] Failed to change favorite:', error))
 }
 
 /** The current track's cover when the station sends one, else the

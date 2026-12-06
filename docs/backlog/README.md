@@ -32,6 +32,12 @@ on a device, what is decided and what is not.
 
 - [Control and the library: what is still to be run on real speakers and Home Assistant](device-link/control-hardware-check.md) - setup, discovery and nginx done; the rest of the check list is in there
 
+## Android app
+
+- [The player bridge is visible to every frame of the server's page](android/player-bridge-visible-to-iframes.md) - the external source view's iframe can reach it; `addWebMessageListener` with an origin allow-list closes it, but needs an asynchronous bridge
+- [Gapless and crossfade settings do nothing in the app](android/transitions-settings-without-effect.md) - hide or annotate them; real gapless means queueing the next track natively
+- [Sluggish for a while after a long time with the screen off](../investigations/phone-and-browser/android-app-sluggish-after-screen-off.md) - open, to be measured; the analysis is an investigation
+
 ## Packaging and dependencies
 
 - [Dependency majors: TypeScript 7](packaging/dependency-majors.md) - waits on a stable Vue Language Tools v4

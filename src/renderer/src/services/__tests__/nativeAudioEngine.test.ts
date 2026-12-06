@@ -132,6 +132,18 @@ describe('NativeAudioEngine', () => {
     expect(received).toHaveBeenCalledWith({ action: 'seek', position: 61.5 })
   })
 
+  it('passes the notification heart on, and nothing it does not know', () => {
+    const received = vi.fn()
+    setAndroidRemoteHandler(received)
+    new NativeAudioEngine()
+
+    event('remote', { action: 'favorite' })
+    event('remote', { action: 'delete-everything' })
+
+    expect(received).toHaveBeenCalledTimes(1)
+    expect(received).toHaveBeenCalledWith({ action: 'favorite' })
+  })
+
   it('forwards pause and stop differently', () => {
     const engine = new NativeAudioEngine()
 

@@ -94,8 +94,8 @@ describe('SongInfo', () => {
       const heartBtn = wrapper.get('.mdi-heart-outline').element.closest('button')!
 
       heartBtn.dispatchEvent(new Event('click', { bubbles: true }))
-      // toggleStar() is async and flips song.starred only after the
-      // (mocked) library-store round-trip resolves.
+      // The server call starts a tick after the click (see the library
+      // store's toggleFavorite()).
       await flushPromises()
 
       expect(toggleStarSpy).toHaveBeenCalledWith({ id: 'a', starred: false })

@@ -32,6 +32,14 @@ through connect's proxy, which is also what makes Jellyfin and Plex look like
 Subsonic to everything above it. Casting is entirely connect's job - the
 speaker fetches from connect, not from the app.
 
+**`android/` - the Android app** (Kotlin, Media3/ExoPlayer) is a thin shell
+around the same frontend: a WebView loads the server's page, and a native
+player takes the place of `<audio>` (`services/nativeAudioEngine.ts` on the
+page's side, the `BeaconAndroid` bridge on the app's). The page still owns
+the queue; the app only plays and reports back. `android/README.md` has the
+build, signing and test-build details, `docs/plans/android-app-phase-1.md`
+what was learned on the phone.
+
 ## Commands
 
 ```bash
@@ -46,6 +54,8 @@ pnpm screenshots         # README screenshots as WebP, set up in scripts/screens
 cd connect && uv run pytest                        # backend suite
 cd connect && uv run --group dev ruff check .      # backend lint
 cd connect && uv run --group dev ruff format .     # backend format (line length 100)
+
+cd android && ./gradlew assembleDebug testDebugUnitTest lint   # Android app
 ```
 
 CI runs exactly these (`.github/workflows/test-frontend.yml`,
@@ -209,6 +219,15 @@ that nobody has to ask again.
   changes or failing tests that are not yours: report them, don't fix them.
 
 ## Things that have already bitten someone
+
+- **The Android app's page, with the screen off, gets no network answers.**
+  JavaScript runs and the bridge's events arrive, but timers are throttled
+  and `fetch` answers are held until the screen comes on - jsdom shows none
+  of it. Whatever must stay current in the background (the lock screen's
+  radio title, the notification's heart) goes through `nativeGet()`
+  (`services/nativeHttp.ts`) and is paced by the player's ticks, not a
+  timer. See
+  `docs/investigations/phone-and-browser/android-radio-title-frozen-screen-off.md`.
 
 - **Electron preload:** `window.api` is silently `undefined` unless the
   window is created with `sandbox: false` _and_ the preload is ESM. The

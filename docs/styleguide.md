@@ -717,7 +717,18 @@ The desktop app bar holds one thing: the search, an always-open pill in the
 middle of the window, reachable with Ctrl+K (Cmd+K). The history arrows sit
 to its left in Electron only. The Beacon mark heads the nav rail at the bar's
 height, so the two read as one strip, and the rail's collapse toggle sits at
-the bottom with Settings - chrome, not a destination.
+the bottom with Settings - chrome, not a destination. Expanded or collapsed
+is remembered per account, across restarts.
+
+The phone's top bar is 64px, with the Beacon mark in its own 48px target at
+the left and the search field beside it. In the Android app a long-press on
+the mark switches between the phone and the desktop's remote control, and a
+small badge on it (a phone, a monitor) says which one is showing. The desktop
+remote page (`connect/static/remote/`) has the same bar, height and mark
+position, so the thumb finds the switch in the same place on both sides.
+
+The phone's bottom bar holds the main destinations, with More last. Radio
+gets a tab of its own when the server has radio; it is listed in More too.
 
 ## Overriding a child component's own styles
 
