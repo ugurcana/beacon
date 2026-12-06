@@ -6,6 +6,7 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
+import { useAuthStore } from '@/stores/auth'
 import MobileTabBar from '../MobileTabBar.vue'
 
 const vuetify = createVuetify({ components, directives })
@@ -75,5 +76,19 @@ describe('mobile tab bar gesture gap', () => {
 
     const wrapper = await mountBar()
     expect(wrapper.findComponent(MobileTabBar).vm.gestureGap > 0).toBe(gap)
+  })
+})
+
+describe('mobile tab bar radio tab', () => {
+  /** Radio is its own tab where the server has it - it used to sit behind
+   * More only, two taps away for a daily listener. */
+  it.each([true, false])('server with radio %s', async (hasRadio) => {
+    setActivePinia(createPinia())
+    useAuthStore().capabilities.internetRadio = hasRadio
+    const wrapper = await mountBar()
+    const radioTab = wrapper
+      .findComponent(MobileTabBar)
+      .vm.items.some((item: { to: string }) => item.to === '/m/radio')
+    expect(radioTab).toBe(hasRadio)
   })
 })

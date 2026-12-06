@@ -27,6 +27,7 @@
 </template>
 
 <script lang="ts">
+import { useAuthStore } from '@/stores/auth'
 import { useUpdateStore } from '@/stores/update'
 
 // Vuetify's own default for this bar. `density="comfortable"` takes 8 off
@@ -88,18 +89,22 @@ export default {
       return this.atScreenEdge ? GESTURE_GAP : 0
     },
     items() {
+      // No Now Playing tab: the player bar above this one already leads
+      // there whenever there is anything to show. Home first, as the
+      // start; the queue next to it as the tab about what is playing; then
+      // the library (favourites are its heart filter) and what is picked out
+      // of it; radio, one tap away for whoever listens to it daily, on a
+      // server that has it (More still lists it too). Everything else - the
+      // external sources, party, stats, settings - waits behind More.
+      const radio = useAuthStore().capabilities.internetRadio
+        ? [{ to: '/m/radio', icon: 'mdi-radio', label: this.$t('nav.radio') }]
+        : []
       return [
-        // No Now Playing tab: the player bar above this one already leads
-        // there whenever there is anything to show. Home first, as the
-        // start; the queue next to it as the tab about what is playing;
-        // then the library (favourites are its heart filter) and what is
-        // picked out of it. Everything else - radio, the external sources,
-        // party, stats, settings - waits behind More, which is always
-        // there, so the bar no longer changes with what a server can do.
         { to: '/m/home', icon: 'mdi-home-variant', label: this.$t('nav.home') },
         { to: '/m/queue', icon: 'mdi-playlist-music', label: this.$t('mobile.tabQueue') },
         { to: '/m/library', icon: 'mdi-music-note', label: this.$t('nav.library') },
         { to: '/m/playlists', icon: 'mdi-playlist-play', label: this.$t('nav.playlists') },
+        ...radio,
         { to: '/m/more', icon: 'mdi-dots-horizontal', label: this.$t('mobile.tabMore') },
       ]
     },
@@ -150,11 +155,11 @@ export default {
 }
 
 /* Vuetify gives each button a min-width of 80px and `grow` only ever
- * stretches them, never shrinks. Five tabs are 400px, which is wider than
- * every common phone: the row centred itself and hung 5px off each end at
- * 390px, more on a narrower screen, so the last tab (Radio) was the one
- * with a slice missing and a shrunken touch target. Sharing the bar
- * equally instead is what `grow` reads as anyway. */
+ * stretches them, never shrinks. Five tabs are 400px and six 480px, wider
+ * than every common phone: the row centred itself and hung off both ends,
+ * so the last tab was the one with a slice missing and a shrunken touch
+ * target. Sharing the bar equally instead is what `grow` reads as anyway;
+ * six tabs still get 60px each at 360px. */
 .mobile-tabbar :deep(.v-btn) {
   min-width: 0;
   flex: 1 1 0;

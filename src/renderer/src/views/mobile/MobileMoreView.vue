@@ -62,10 +62,10 @@
 </template>
 
 <script lang="ts">
-// The phone's fifth tab: the pages worth reaching that are not one of the
-// four tabs for getting to music. It replaced the app bar's menu and the
-// Radio tab - radio and the external sources sit together here as the
-// music from outside the library, and the app bar is left to the current
+// The phone's last tab: the pages worth reaching that are not one of the
+// tabs for getting to music. It replaced the app bar's menu - radio and the
+// external sources sit together here as the music from outside the library
+// (radio has its own tab as well), and the app bar is left to the current
 // view's own actions.
 import { useAuthStore } from '@/stores/auth'
 import { useExternalSourceStore } from '@/stores/externalSource'
