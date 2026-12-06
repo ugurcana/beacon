@@ -50,6 +50,13 @@ const SEEK_TOLERANCE_SECONDS = 0.5
 // exactly what a cellular dead spot looks like. The other three (aborted,
 // decode, src-not-supported) would just fail the same way again.
 const MEDIA_ERR_NETWORK = 2
+const MEDIA_ERR_DECODE = 3
+
+// A decode error this close to a song's end is a damaged last frame, not a
+// broken song: Electron's Chromium fails on a short final AAC packet that
+// browsers and ffmpeg play past, and stopping there halted the queue after
+// every such song instead of moving on.
+const DECODE_END_TOLERANCE_SECONDS = 1
 
 // How many times reconnectOnDrop() below retries a dropped connection
 // before giving up and reporting a real error, and how the wait between
@@ -514,6 +521,14 @@ export class AudioEngine implements PlaybackEngine {
         this.reconnectOnDrop('network-error')
         return
       }
+      if (code === MEDIA_ERR_DECODE && this.atSongEnd()) {
+        console.warn(
+          `[audio-engine] decode error in the last ${DECODE_END_TOLERANCE_SECONDS}s — ` +
+            'treating it as the song ending',
+        )
+        this.onEnded?.()
+        return
+      }
       this.reconnectUrl = null
       this.sourceFailed = true
       this.onError?.(this.audio.error?.message ?? 'Playback error')
@@ -586,6 +601,16 @@ export class AudioEngine implements PlaybackEngine {
     // to the start of this stream", and shifting it would claim a band
     // that isn't there.
     this.onBufferedChange?.(end === 0 ? 0 : end + this.positionOffset)
+  }
+
+  /** Whether playback is within DECODE_END_TOLERANCE_SECONDS of the song's
+   * end. Never for a station or a mix, whose stream end is not a song's. */
+  private atSongEnd(): boolean {
+    if (this.liveStream || this.mixStream) return false
+    const length = this.offsetStream ? this.expectedDuration : this.audio.duration
+    if (length === null || !Number.isFinite(length)) return false
+    const position = this.offsetStream ? this.lastKnownPosition : this.audio.currentTime
+    return position >= length - DECODE_END_TOLERANCE_SECONDS
   }
 
   /** Whether the stream that just ended stopped short of the track's own

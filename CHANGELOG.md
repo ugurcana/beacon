@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.14] - 2026-12-06
+
+### Fixed
+
+- Desktop app: with gapless and crossfade off, some songs stopped the queue at their very end instead of going on to the next one
+
 ## [1.14.13] - 2026-12-06
 
 ### Added

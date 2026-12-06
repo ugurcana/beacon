@@ -706,6 +706,40 @@ describe('AudioEngine', () => {
       expect(engine.failed).toBe(true)
     })
 
+    // Seen in the desktop app: a short last AAC packet fails to decode
+    // 0.2s before the end, song after song, and the queue stopped there.
+    it('treats a decode error in the last second as the song ending', () => {
+      const onError = vi.fn()
+      const onEnded = vi.fn()
+      engine.onError = onError
+      engine.onEnded = onEnded
+      engine.play('song.m4a')
+      audio.duration = 222.4
+      audio.currentTime = 222.19
+
+      audio.error = { message: 'PIPELINE_ERROR_DECODE', code: 3 }
+      audio.dispatchEvent(new Event('error'))
+
+      expect(onEnded).toHaveBeenCalledOnce()
+      expect(onError).not.toHaveBeenCalled()
+    })
+
+    it('still reports a decode error earlier in the song', () => {
+      const onError = vi.fn()
+      const onEnded = vi.fn()
+      engine.onError = onError
+      engine.onEnded = onEnded
+      engine.play('song.m4a')
+      audio.duration = 222.4
+      audio.currentTime = 120
+
+      audio.error = { message: 'decode failed', code: 3 }
+      audio.dispatchEvent(new Event('error'))
+
+      expect(onError).toHaveBeenCalledWith('decode failed')
+      expect(onEnded).not.toHaveBeenCalled()
+    })
+
     it('does not resurrect playback a pause already stopped', async () => {
       engine.play('song.mp3')
       dropConnection()
