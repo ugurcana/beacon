@@ -9,6 +9,7 @@
 import { dispatchAndroidRemote, type AndroidRemoteAction } from './androidRemote'
 import type { PlaybackEngine } from './playbackEngine'
 import type { EqualizerBand } from './equalizer'
+import { settleNativeGet } from './nativeHttp'
 
 interface AndroidEvent {
   type?: unknown
@@ -19,6 +20,9 @@ interface AndroidEvent {
   message?: unknown
   reconnecting?: unknown
   action?: unknown
+  id?: unknown
+  status?: unknown
+  body?: unknown
 }
 
 /** Relative stream and artwork URLs are the web build's normal shape; the
@@ -238,6 +242,9 @@ export class NativeAudioEngine implements PlaybackEngine {
         break
       case 'remote':
         this.handleRemote(event)
+        break
+      case 'httpResult':
+        settleNativeGet(event.id, event.status, event.body)
         break
     }
   }

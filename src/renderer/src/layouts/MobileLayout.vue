@@ -3,9 +3,9 @@
     <!-- The app's name, and room for the current view's own actions. What
      - used to sit in a menu up here (party, stats, settings) has its own
      - tab now, MobileMoreView.vue. -->
-    <!-- 56, not the 44 this started at: the bar carries the current view's
-       - own actions now (see the actions slot below), and an icon button in
-       - a 44px bar sat with barely a pixel of air above and below it.
+    <!-- 64: it started at 44, and 56 still left the logo and the search
+       - field cramped. The bar carries the current view's own actions too
+       - (see the actions slot below), which need air above and below.
        -
        - No `density` prop either — Vuetify's compact density overrode the
        - height outright rather than adjusting it, leaving the bar at 41px
@@ -13,16 +13,25 @@
     <!-- Both bars step aside on Now Playing while the phone is on its
        - side: together they are a third of its height. Hidden rather than
        - removed, so the toolbar's dock target stays in the document. -->
-    <v-app-bar height="56" color="chrome" class="mobile-app-bar" :model-value="!immersive">
-      <!-- Same size as every other icon in this bar. It was 16 while the
-         - bar held nothing but a title; sitting next to 24px buttons it
-         - just read as a small version of them. -->
-      <v-icon
-        icon="mdi-lighthouse-on"
-        color="primary"
-        size="24"
-        class="mobile-app-bar__logo beacon-glow"
-      />
+    <v-app-bar :height="BAR_HEIGHT" color="chrome" class="mobile-app-bar" :model-value="!immersive">
+      <!-- A touch target of its own, a step larger than the bar's buttons:
+         - in the Android app a long-press here switches between this phone
+         - and the paired desktop's remote (the desktop's remote page has the
+         - same logo and gesture), and the badge says which one this is. -->
+      <div
+        class="mobile-app-bar__logo"
+        @pointerdown="logoPress.down($event)"
+        @pointermove="logoPress.move($event)"
+        @pointerup="logoPress.up()"
+        @pointercancel="logoPress.cancel()"
+        @pointerleave="logoPress.cancel()"
+        @contextmenu="logoPress.contextMenu($event)"
+      >
+        <v-icon icon="mdi-lighthouse-on" color="primary" size="28" class="beacon-glow" />
+        <span v-if="canSwitchToDesktop" class="mobile-app-bar__logo-badge">
+          <v-icon icon="mdi-cellphone" size="11" />
+        </span>
+      </div>
       <!-- The search field takes the name's place, the same field the
          - desktop keeps in its top bar. Now Playing keeps the name: its own
          - actions sit in this bar there, and it is not a page to search from. -->
@@ -62,10 +71,14 @@ import MobilePlayerBar from '@/components/mobile/MobilePlayerBar.vue'
 import MobileTopBarSearch from '@/components/mobile/MobileTopBarSearch.vue'
 import CastTakeoverConfirmDialog from '@/components/connect/CastTakeoverConfirmDialog.vue'
 import { phoneLandscapeMixin } from '@/composables/phoneLandscape'
+import { LongPress } from '@/services/longPress'
+import { canControlDesktop } from '@/services/platform'
 
 /** Roughly how long iOS takes to animate a rotation; the reset is repeated
  * after it in case the offset is only applied at its end. */
 const ROTATION_SETTLE_MS = 500
+
+const BAR_HEIGHT = 64
 
 export default {
   name: 'MobileLayout',
@@ -78,10 +91,18 @@ export default {
   mixins: [phoneLandscapeMixin],
   data() {
     return {
+      BAR_HEIGHT,
       scrollResetTimer: null as ReturnType<typeof setTimeout> | null,
+      logoPress: new LongPress(() => {
+        if (canControlDesktop()) window.BeaconAndroid?.openDesktopRemote?.()
+      }),
     }
   },
   computed: {
+    /** Only in the Android app, which owns both screens. */
+    canSwitchToDesktop(): boolean {
+      return canControlDesktop()
+    },
     onNowPlaying() {
       return this.$route.name === 'm-now-playing'
     },
@@ -108,6 +129,7 @@ export default {
     document.documentElement.classList.remove('mobile-shell')
     window.removeEventListener('resize', this.resetDocumentScroll)
     if (this.scrollResetTimer) clearTimeout(this.scrollResetTimer)
+    this.logoPress.dispose()
   },
   methods: {
     /** Installed to the home screen, iOS keeps the upright status bar's
@@ -172,8 +194,36 @@ html.mobile-shell .v-main {
 
 <style scoped>
 .mobile-app-bar__logo {
-  margin-inline-start: 12px;
-  margin-inline-end: 8px;
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-inline-start: 6px;
+  margin-inline-end: 2px;
+  /* A long-press target: no text selection or callout under the finger. */
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+/* Which side of the switch this is: this phone here, the desktop on the
+ * remote page. Small and quiet - a label, not a control. */
+.mobile-app-bar__logo-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgb(var(--v-theme-chrome));
+  border: 1px solid var(--beacon-hairline);
+  color: rgba(var(--v-theme-on-surface), 0.8);
 }
 
 .mobile-app-bar__actions {

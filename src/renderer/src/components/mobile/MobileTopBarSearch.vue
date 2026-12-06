@@ -7,7 +7,7 @@
       :aria-label="$t('search.label')"
       prepend-inner-icon="mdi-magnify"
       variant="solo-filled"
-      density="compact"
+      density="comfortable"
       rounded="pill"
       flat
       hide-details

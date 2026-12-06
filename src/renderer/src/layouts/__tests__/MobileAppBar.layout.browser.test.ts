@@ -70,12 +70,12 @@ describe('mobile app bar', () => {
 
     // The logo is an mdi icon like the buttons beside it, and was 16 to
     // their 24 — next to them it read as a smaller version of them rather
-    // than as a mark.
-    const logo = wrapper.get('.mobile-app-bar__logo').element.getBoundingClientRect()
+    // than as a mark. Never smaller than them again.
+    const logo = wrapper.get('.mobile-app-bar__logo .v-icon').element.getBoundingClientRect()
     const icon = document
       .querySelector('#mobile-app-bar-actions .v-btn .v-icon')!
       .getBoundingClientRect()
-    expect(logo.width).toBeCloseTo(icon.width, 0)
+    expect(logo.width).toBeGreaterThanOrEqual(icon.width)
   })
 
   // Now Playing hangs up to five buttons of its own in here while casting

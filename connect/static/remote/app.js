@@ -5,6 +5,7 @@ import { initMiniPlayer } from './js/mini-player.js';
 import { initTopBarSearch } from './js/top-bar-search.js';
 import { t, translateDocument } from './js/i18n.js';
 import { applyTheme, restoreTheme } from './js/theme.js';
+import { onLongPress } from './js/long-press.js';
 
 // Before anything is shown: the markup carries English as a placeholder.
 translateDocument();
@@ -121,6 +122,25 @@ function startApp() {
   // search field.
   initMiniPlayer();
   initTopBarSearch();
+  initAppSwitch();
+}
+
+/** Inside Beacon's Android app this page sits next to the phone's own
+ * screen, and the app hands it exactly one method (BeaconAppSwitch,
+ * android/.../AppSwitchBridge.kt): a long-press on the logo goes back to the
+ * phone, the same gesture that brought the phone here. In a browser there is
+ * no such object and the logo stays a logo. */
+let appSwitchReady = false;
+function initAppSwitch() {
+  const bridge = window.BeaconAppSwitch;
+  if (appSwitchReady || !bridge || typeof bridge.showPhone !== 'function') return;
+  appSwitchReady = true;
+  const logo = document.getElementById('app-bar-logo');
+  const badge = document.createElement('span');
+  badge.className = 'app-bar__logo-badge';
+  badge.innerHTML = '<i class="mdi mdi-monitor"></i>';
+  logo.appendChild(badge);
+  onLongPress(logo, () => bridge.showPhone());
 }
 
 document.getElementById('login-form').addEventListener('submit', async (event) => {

@@ -1,4 +1,6 @@
 import { fetchConnect } from './http'
+import { useAuthStore } from '@/stores/auth'
+import { nativeGet, nativeHttpAvailable } from '@/services/nativeHttp'
 
 /** Starts (or, for a different URL, restarts) this session's ICY "now
  * playing" watch on the connect backend for `url` — see
@@ -101,7 +103,7 @@ export interface RadioMetadata {
  * it", answered with the newest RADIO_TITLE_PAGE_SIZE. */
 export async function fetchRadioMetadata(since?: number): Promise<RadioMetadata> {
   const query = since === undefined ? '' : `?since=${encodeURIComponent(since)}`
-  const response = await fetchConnect<RadioMetadata>(`/radio-metadata${query}`)
+  const response = await fetchRadioMetadataRaw(`/radio-metadata${query}`)
   const raw = response as RadioMetadata & {
     cover_url?: string | null
     relay_bitrate?: number | null
@@ -119,6 +121,21 @@ export async function fetchRadioMetadata(since?: number): Promise<RadioMetadata>
     relayReason: raw.relay_reason ?? null,
     relayContentType: raw.relay_content_type ?? null,
   }
+}
+
+/** In the Android app with the screen off, through the app itself: the
+ * hidden page's own responses are held back there, and this title is what
+ * the lock screen shows (see services/nativeHttp.ts). */
+async function fetchRadioMetadataRaw(path: string): Promise<RadioMetadata> {
+  if (document.visibilityState !== 'hidden' || !nativeHttpAvailable()) {
+    return fetchConnect<RadioMetadata>(path)
+  }
+  const auth = useAuthStore()
+  const headers: Record<string, string> = { 'X-Connect-Token': auth.connectToken }
+  if (auth.sessionId) headers['X-Connect-Session'] = auth.sessionId
+  const { status, body } = await nativeGet(`${auth.apiUrl}${path}`, headers)
+  if (status < 200 || status >= 300) throw new Error(`radio-metadata: ${status || 'no answer'}`)
+  return JSON.parse(body) as RadioMetadata
 }
 
 /** A RadioMetadata.coverUrl (a connect path, or null) turned into a URL an

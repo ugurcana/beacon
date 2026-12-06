@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.11] - 2026-12-06
+
+### Added
+
+- Android app: control Beacon on your computer from the phone. More → Control desktop pairs with the desktop's remote control by scanning or pasting its pairing link; after that, a long-press on the Beacon logo switches between the phone and the desktop without interrupting playback (a small badge on the logo shows which one you are on). Pair again and Forget desktop are in the Control desktop row's menu
+- The phone remote control shows your radio groups too
+
+### Changed
+
+- On phones, Radio has its own tab again in the bottom bar (it is still listed under More)
+- On phones, the top bar is a little taller, with a larger logo and search field
+
+### Fixed
+
+- Android app: a radio station's current song now updates on the lock screen and notification while the screen is off
+
 ## [1.14.10] - 2026-12-06
 
 ### Fixed

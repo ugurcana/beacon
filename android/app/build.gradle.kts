@@ -35,6 +35,9 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = beaconVersionCode
+        // Test builds can be inspected over adb (chrome://inspect), which is
+        // the only window into the page's console on a phone.
+        buildConfigField("boolean", "DEV_BUILD", (beaconDevBuild > 0).toString())
         versionName = if (beaconDevBuild > 0) "$beaconVersion-dev$beaconDevBuild" else beaconVersion
     }
 
@@ -97,6 +100,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-session:$media3")
+    // Google's code scanner: no camera permission, and the scanner itself
+    // is downloaded by Play services on first use.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     testImplementation("junit:junit:4.13.2")
     // Android's org.json is a stub in JVM unit tests; this supplies the real

@@ -13,6 +13,14 @@ APK self-update. Casting works because it is still the web UI talking to the
 same server. Crossfade/gapless local mixes are off in the app, so local
 playback behaves as with transitions switched off.
 
+The app has two screens: **This phone** (the server's own web UI, as above)
+and **Desktop remote**, a second WebView on the remote-control page of the
+Beacon desktop app you run at your desk. The desktop's page is served by the
+desktop's own backend, so nothing about it lives in this repository. The two
+WebViews are both kept alive - switching between them reloads neither and
+never touches playback. Only the server's WebView ever gets the
+`BeaconAndroid` JavaScript interface; see `WebViewRole.kt`.
+
 ## Build it locally
 
 Needs JDK 17+ and Android SDK 35. The Gradle wrapper is committed, so no
@@ -107,3 +115,23 @@ The address is remembered. The app checks `<address>/build.json` before
 saving, so a typo or a different server answers with a readable message.
 **Change server** is on the load-error screen and on the long-press app
 shortcut.
+
+## Control a desktop
+
+**More → Control desktop** in the app's own UI, or the **Control desktop**
+long-press shortcut, switches to the remote-control page of the Beacon desktop
+app on your computer. Pair it the first time by scanning the QR code in the
+computer's Settings → Remote control, or by pasting its link; only the base
+address is stored on the phone - the pairing password is kept by the remote
+page itself, in its own web storage. A long-press on the Beacon logo in
+either page's top bar switches between the two (the remote page gets a
+one-method `BeaconAppSwitch` interface for that, never the player bridge); a
+badge on the logo shows which side is on screen. The back button also returns
+once the remote page has nothing to go back to. **Pair again** and **Forget
+desktop** are in the More page's Control desktop row menu (a native dialog).
+
+Pairing a different computer replaces the old one and deletes the old one's
+stored pairing. Turning Remote control off on the computer leaves the phone
+using a stale password; the remote page then shows its own PIN screen, which
+is fine.
+

@@ -1963,6 +1963,8 @@ export default {
     tabMore: 'More',
     playOn: 'Play on',
     needsPairing: 'Needs pairing in the Beacon app first',
+    controlDesktop: 'Control desktop',
+    controlDesktopHint: 'Or long-press the Beacon logo at the top',
   },
   externalSource: {
     goneTitle: 'This source is gone',

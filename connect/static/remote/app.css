@@ -275,16 +275,51 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 44px;
+  /* The same 64px as the app's own phone bar: in the Android app the two
+   * pages swap in place, and the logo has to sit where the thumb expects. */
+  height: 64px;
   flex-shrink: 0;
-  padding: 0 14px;
+  padding: 0 14px 0 6px;
   background: var(--chrome);
   border-bottom: 1px solid var(--border);
 }
 
+/* A touch target of its own - see initAppSwitch() in app.js. */
+.app-bar__logo {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+/* Which side of the switch this is: the desktop here, the phone on the
+ * app's own page. A label, not a control. */
+.app-bar__logo-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--chrome);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
 .app-bar__icon {
   color: var(--accent);
-  font-size: 16px;
+  font-size: 28px;
   /* Same beacon-glow language as the mobile app bar's icon and every
    * section-title's lit mark — see base.css's .beacon-glow/.section-title. */
   filter: drop-shadow(0 0 6px rgba(var(--accent-rgb), 0.55));
@@ -2328,7 +2363,7 @@ button.back-link {
 /* 16px, not smaller: iOS zooms into a field that renders below that. */
 .app-bar__search-input {
   width: 100%;
-  height: 34px;
+  height: 44px;
   padding: 0 36px 0 34px;
   border: none;
   border-radius: 9999px;

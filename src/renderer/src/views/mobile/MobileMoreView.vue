@@ -17,8 +17,9 @@
       />
     </v-list>
 
-    <!-- Only pages here: the equalizer, a dialog about what is playing,
-       - is in Now Playing's toolbar. -->
+    <!-- Only pages here, plus the one action that switches screens: the
+       - equalizer, a dialog about what is playing, is in Now Playing's
+       - toolbar. -->
     <v-list class="mobile-more__list" bg-color="transparent">
       <v-list-item
         prepend-icon="mdi-party-popper"
@@ -44,6 +45,29 @@
         append-icon="mdi-chevron-right"
         to="/stats"
       />
+      <!-- Phone-only: the same app, switched to a paired desktop's own
+         - remote-control page. Not a route - the app swaps WebViews. -->
+      <v-list-item
+        v-if="hasDesktopRemote"
+        prepend-icon="mdi-monitor-arrow-down"
+        :title="$t('mobile.controlDesktop')"
+        :subtitle="$t('mobile.controlDesktopHint')"
+        @click="controlDesktop"
+      >
+        <!-- Pair again and Forget: rare, so behind the row's own menu
+           - (a native dialog), not rows of their own. -->
+        <template v-if="hasDesktopRemoteMenu" #append>
+          <v-btn
+            icon="mdi-dots-vertical"
+            variant="text"
+            density="comfortable"
+            size="small"
+            :title="$t('common.moreActions')"
+            :aria-label="$t('common.moreActions')"
+            @click.stop="desktopRemoteMenu"
+          />
+        </template>
+      </v-list-item>
       <v-list-item prepend-icon="mdi-cog-outline" :title="$t('nav.settings')" to="/settings">
         <template #append>
           <v-badge
@@ -67,6 +91,7 @@
 // external sources sit together here as the music from outside the library
 // (radio has its own tab as well), and the app bar is left to the current
 // view's own actions.
+import { canControlDesktop } from '@/services/platform'
 import { useAuthStore } from '@/stores/auth'
 import { useExternalSourceStore } from '@/stores/externalSource'
 import { usePartyStore } from '@/stores/party'
@@ -83,6 +108,14 @@ export default {
     },
     partyStore() {
       return usePartyStore()
+    },
+    /** The app can switch to a paired desktop. A newer server page can
+     * meet an older APK whose bridge has no such method. */
+    hasDesktopRemote(): boolean {
+      return canControlDesktop()
+    },
+    hasDesktopRemoteMenu(): boolean {
+      return typeof window.BeaconAndroid?.desktopRemoteMenu === 'function'
     },
     /** Guests with the party page open right now, as PartyModeButton.vue
      * counts them. */
@@ -103,6 +136,14 @@ export default {
   },
   mounted() {
     void useExternalSourceStore().ensureLoaded()
+  },
+  methods: {
+    controlDesktop() {
+      window.BeaconAndroid?.openDesktopRemote?.()
+    },
+    desktopRemoteMenu() {
+      window.BeaconAndroid?.desktopRemoteMenu?.()
+    },
   },
 }
 </script>

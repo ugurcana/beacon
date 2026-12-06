@@ -11,7 +11,8 @@ import { initMediaSession, reassertActionHandlers } from '@/services/mediaSessio
 import { createEdgeDetector } from '@/services/playback/edgeDetector'
 import { getLocalMix } from '@/services/playback/localMix'
 import { reportRadioSilence } from '@/services/connect/radio'
-import { pollingAllowed } from '@/services/connect/pollGate'
+import { isBackingOff, pollingAllowed } from '@/services/connect/pollGate'
+import { isAndroidApp } from '@/services/platform'
 import {
   loadPersisted,
   readSessionWasPlaying,
@@ -94,6 +95,30 @@ export interface LifecycleActions {
   reloadAccountScoped(): void
 }
 
+const RADIO_TITLE_POLL_MS = 8000
+let lastRadioTitlePoll = 0
+
+function pollRadioTitle(): void {
+  lastRadioTitlePoll = Date.now()
+  useRadioMetadataStore().poll()
+}
+
+/** The Android app's lock screen and notification show the station's
+ * current title, and with the screen off the page is hidden: the interval
+ * above skips every round, and Android holds the page's timers back
+ * anyway, so the title froze until the screen came back on. The native player's
+ * position ticks keep arriving while it plays, so they pace the same poll
+ * instead. Only there, and only while a station plays here - a hidden
+ * browser tab still asks for nothing. */
+function pollRadioTitleInBackground(): void {
+  if (!isAndroidApp() || document.visibilityState !== 'hidden') return
+  // A title held back to line up with the audio waits on a timer, and
+  // those are the hidden page's timers too.
+  useRadioMetadataStore().releaseDueTitle()
+  if (isBackingOff() || Date.now() - lastRadioTitlePoll < RADIO_TITLE_POLL_MS) return
+  pollRadioTitle()
+}
+
 export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
   /** Wires the shared AudioEngine for local playback, restores the last
    * session's queue/position (see restoreFromStorage()), and subscribes
@@ -149,6 +174,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
         if (getLocalMix().active) this.followLocalMix(position)
         else this.localPosition = position
         this.checkScrobbleThreshold()
+        if (this.radioStation) pollRadioTitleInBackground()
       }
     }
     // connect lost this device's mix (stopped, or restarted) while it
@@ -334,14 +360,15 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       // Skipped while the window is hidden or the app is being denied by
       // whatever sits in front of the backend (see pollGate.ts). Nothing
       // renders this title but SongInfo.vue, so a hidden window was
-      // asking for it several hundred times an hour for nobody.
-      if (pollingAllowed()) useRadioMetadataStore().poll()
-    }, 8000)
+      // asking for it several hundred times an hour for nobody. The
+      // Android app is the exception, see pollRadioTitleInBackground().
+      if (pollingAllowed()) pollRadioTitle()
+    }, RADIO_TITLE_POLL_MS)
     // ...which would leave a stale title on screen for up to one interval
     // on the way back, so the return is what refreshes it rather than the
     // next tick after it.
     document.addEventListener('visibilitychange', () => {
-      if (pollingAllowed()) useRadioMetadataStore().poll()
+      if (pollingAllowed()) pollRadioTitle()
     })
   },
 

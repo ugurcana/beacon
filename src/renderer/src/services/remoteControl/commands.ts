@@ -11,6 +11,7 @@ import { useRemoteControlStore } from '@/stores/remoteControl'
 import { useAuthStore } from '@/stores/auth'
 import { useGroupVolumeStore } from '@/stores/groupVolume'
 import { useAutoplayStore } from '@/stores/autoplay'
+import { useRadioGroupsStore } from '@/stores/radioGroups'
 import { useFanartStore } from '@/stores/fanart'
 import { useLyricsStore } from '@/stores/lyrics'
 import { speakerKey, useEqualizerStore } from '@/stores/equalizer'
@@ -19,7 +20,8 @@ import { discoverBridges, getLights, type LightsUpdate } from '@/services/connec
 import { PartyRefusal, usePartyStore } from '@/stores/party'
 import { getArtistArt, fanartSource } from '@/services/connect/fanart'
 import { EQ_PRESET_NAMES, EQ_PRESETS, sanitizeSetting } from '@/services/equalizer'
-import type { Album, Artist, Playlist, RadioStation, Song } from '@/types/library'
+import type { Album, Artist, Playlist, RadioGroup, RadioStation, Song } from '@/types/library'
+import { groupStations } from '@/services/library/radioGroups'
 import type { DeviceType, DiscoveredDevice } from '@/services/connect/types'
 import { faviconSizeStep, RADIO_FAVICON_CACHE_VERSION } from '@/services/connect/radio'
 import { matchesAllTerms } from '@/services/textSearch'
@@ -214,6 +216,22 @@ function toRemoteStation(station: RadioStation) {
     // itself - see cover_art_id on RemoteSong.
     home_page_url: station.homePageUrl ?? null,
     favicon_hint: station.favicon ?? null,
+  }
+}
+
+/** A radio group row on the phone. Its count and artwork come from the
+ * stations that still exist: an id the library no longer has is not a
+ * station next/previous can step to, so it does not count either. */
+function toRemoteGroup(group: RadioGroup, stations: RadioStation[]) {
+  const known = groupStations(group, stations)
+  const first = known[0]
+  return {
+    id: group.id,
+    name: group.name,
+    station_count: known.length,
+    // Built as toRemoteStation() builds a station's own row logo, so a group
+    // and its first station share the backend's already-resolved favicon.
+    favicon_url: first ? remoteRadioFaviconUrl(first.homePageUrl, 32, first.favicon ?? null) : null,
   }
 }
 
@@ -774,6 +792,14 @@ export async function handleRemoteCommand(
       if (station) await playback.playRadioStation(station)
       return
     }
+    case 'play-radio-group': {
+      // The group's stations are looked up by the playback action, so that
+      // list has to be there even when the phone is the first to ask.
+      if (!library.radioStations.length) await library.fetchRadioStations()
+      const group = useRadioGroupsStore().byId(String(payload.groupId))
+      if (group) await playback.playRadioGroup(group)
+      return
+    }
     case 'cast-to-many': {
       // Replaces the *entire* active target set with `targets` — the
       // phone's device picker (devices.js) is a proper multi-select (each
@@ -1097,7 +1123,12 @@ export async function resolveRemoteQuery(
     }
     case 'radio-request': {
       if (!library.radioStations.length) await library.fetchRadioStations()
-      return { items: library.radioStations.map(toRemoteStation) }
+      return {
+        items: library.radioStations.map(toRemoteStation),
+        groups: useRadioGroupsStore().groups.map((group) =>
+          toRemoteGroup(group, library.radioStations),
+        ),
+      }
     }
     case 'devices-request': {
       const connect = useConnectStore()

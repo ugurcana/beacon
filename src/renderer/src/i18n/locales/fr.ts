@@ -1989,6 +1989,8 @@ export default {
     tabMore: 'Plus',
     playOn: 'Lire sur',
     needsPairing: "Doit d'abord être associé dans l'application Beacon",
+    controlDesktop: 'Contrôler l’ordinateur',
+    controlDesktopHint: 'Ou appuyez longuement sur le logo Beacon en haut',
   },
   externalSource: {
     goneTitle: "Cette source n'existe plus",

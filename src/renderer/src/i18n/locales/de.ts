@@ -1983,6 +1983,8 @@ export default {
     tabMore: 'Mehr',
     playOn: 'Wiedergeben auf',
     needsPairing: 'Muss zuerst in der Beacon-App gepairt werden',
+    controlDesktop: 'Desktop steuern',
+    controlDesktopHint: 'Oder lange auf das Beacon-Logo oben drücken',
   },
   externalSource: {
     goneTitle: 'Diese Quelle gibt es nicht mehr',

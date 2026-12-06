@@ -1989,6 +1989,8 @@ export default {
     tabMore: 'Más',
     playOn: 'Reproducir en',
     needsPairing: 'Necesita emparejarse primero en la aplicación Beacon',
+    controlDesktop: 'Controlar el escritorio',
+    controlDesktopHint: 'O mantén pulsado el logotipo de Beacon arriba',
   },
   externalSource: {
     goneTitle: 'Esta fuente ya no existe',

@@ -1980,6 +1980,8 @@ export default {
     tabMore: 'Altro',
     playOn: 'Riproduci su',
     needsPairing: "Deve prima essere associato nell'app Beacon",
+    controlDesktop: 'Controlla il desktop',
+    controlDesktopHint: 'Oppure tieni premuto il logo di Beacon in alto',
   },
   externalSource: {
     goneTitle: 'Questa fonte non esiste più',

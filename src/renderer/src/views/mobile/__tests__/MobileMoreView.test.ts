@@ -30,7 +30,9 @@ async function mountView() {
   })
   await flushPromises()
   const item = (label: string) =>
-    wrapper.findAll('.v-list-item').find((el) => el.text().trim() === label)
+    wrapper
+      .findAll('.v-list-item')
+      .find((el) => el.find('.v-list-item-title').text().trim() === label)
   return { wrapper, router, item }
 }
 
@@ -90,5 +92,30 @@ describe('MobileMoreView', () => {
     const { item } = await mountView()
     expect(item(stats)?.attributes('href')).toBe('/stats')
     expect(item(i18n.global.t('nav.settings'))?.attributes('href')).toBe('/settings')
+  })
+
+  /** The row is the only door to the desktop from inside the app, and it
+   * exists only where the app can answer it: a browser has no second
+   * screen, and a server newer than the installed APK reaches an app whose
+   * bridge has no such method. */
+  it('offers the desktop only in the app, and only where the bridge can open it', async () => {
+    const label = i18n.global.t('mobile.controlDesktop')
+
+    expect((await mountView()).item(label)).toBeUndefined()
+
+    window.BeaconAndroid = {} as Window['BeaconAndroid']
+    setActivePinia(createPinia())
+    expect((await mountView()).item(label)).toBeUndefined()
+
+    const openDesktopRemote = vi.fn()
+    window.BeaconAndroid = { openDesktopRemote } as unknown as Window['BeaconAndroid']
+    setActivePinia(createPinia())
+    const row = (await mountView()).item(label)
+    expect(row).toBeDefined()
+
+    await row!.trigger('click')
+    expect(openDesktopRemote).toHaveBeenCalledTimes(1)
+
+    delete window.BeaconAndroid
   })
 })

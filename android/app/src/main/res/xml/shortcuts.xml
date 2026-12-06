@@ -11,4 +11,16 @@
             android:targetClass="io.github.ugurcana.beacon.MainActivity"
             android:targetPackage="io.github.ugurcana.beacon" />
     </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="control_desktop"
+        android:shortcutLongLabel="@string/desktop_remote_title"
+        android:shortcutShortLabel="@string/control_desktop"
+        android:shortcutDisabledMessage="@string/control_desktop_disabled">
+        <intent
+            android:action="io.github.ugurcana.beacon.OPEN_DESKTOP_REMOTE"
+            android:targetClass="io.github.ugurcana.beacon.MainActivity"
+            android:targetPackage="io.github.ugurcana.beacon" />
+    </shortcut>
 </shortcuts>

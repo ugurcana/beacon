@@ -111,6 +111,34 @@ describe('the radio metadata store', () => {
       expect(radioMeta.nowPlaying).toBe('Artist - Track')
     })
 
+    // A hidden page's timers can be held back far past their delay (the
+    // Android app with the screen off), so the hold can also be released
+    // by whoever is still running - but never early.
+    it('lets a held title be released once due, without its timer', async () => {
+      const { radioMeta } = playChillFm()
+      engine.bufferedAhead = 15
+      vi.mocked(radioMetadata.fetchRadioMetadata).mockResolvedValue({
+        url: 'https://stream.example/chill',
+        title: 'Artist - Track',
+        history: [{ title: 'Artist - Track', at: 1 }],
+        bitrate: 128,
+        codec: 'MP3',
+        relayBitrate: null,
+        relayReason: null,
+        relayContentType: null,
+        coverUrl: null,
+      })
+      await poll()
+
+      vi.setSystemTime(Date.now() + 5_000)
+      radioMeta.releaseDueTitle()
+      expect(radioMeta.nowPlaying).toBeNull()
+
+      vi.setSystemTime(Date.now() + 10_000)
+      radioMeta.releaseDueTitle()
+      expect(radioMeta.nowPlaying).toBe('Artist - Track')
+    })
+
     it('shows it straight away when nothing is buffered ahead', async () => {
       const { radioMeta } = playChillFm()
       engine.bufferedAhead = 0

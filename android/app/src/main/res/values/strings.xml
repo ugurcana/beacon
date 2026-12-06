@@ -19,4 +19,24 @@
     <string name="page_error_title">Could not load Beacon</string>
     <string name="page_error_message">Beacon could not be loaded. Check that the server is reachable, then try again.</string>
     <string name="renderer_error_message">The page stopped responding. Try loading it again.</string>
+
+    <string name="desktop_remote_title">Desktop remote</string>
+    <string name="control_desktop">Control desktop</string>
+    <string name="control_desktop_disabled">Pair a desktop first</string>
+    <string name="pair_again">Pair again</string>
+    <string name="forget_desktop">Forget desktop</string>
+
+    <string name="pair_desktop_title">Control Beacon on your computer</string>
+    <string name="pair_desktop_subtitle">On your computer, open Beacon → Settings → Remote control and scan the code, or copy its link and paste it here.</string>
+    <string name="pair_link_hint">http://192.168.1.10:7070/remote/app/#/pair?password=…</string>
+    <string name="scan_pairing_code">Scan pairing code</string>
+    <string name="pair_code_not_beacon">That code is not a Beacon pairing code.</string>
+    <string name="pair_scanner_unavailable">The code scanner is not available on this phone. Paste the link instead.</string>
+
+    <string name="remote_unreachable">Could not reach that computer. Check that Beacon is open on it and on the same network.</string>
+    <string name="remote_not_remote">That address answered, but it is not Beacon’s remote control page. Copy the link from Beacon on the computer instead.</string>
+    <string name="remote_disabled">That address answered, but not with Beacon’s remote control page. Check that Remote control is turned on in Beacon → Settings → Remote control on the computer, then pair again.</string>
+    <string name="remote_page_error_title">Could not load the desktop</string>
+    <string name="remote_page_error_message">The desktop’s remote control page could not be loaded. Check that Beacon is open on the computer, then try again.</string>
+    <string name="remote_http_error">The computer answered with HTTP %1$d.</string>
 </resources>

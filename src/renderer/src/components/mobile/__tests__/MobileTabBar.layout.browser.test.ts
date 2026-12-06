@@ -14,6 +14,7 @@ import * as directives from 'vuetify/directives'
 import '@/assets/main.css'
 import 'vuetify/styles'
 import { i18n } from '@/i18n'
+import { useAuthStore } from '@/stores/auth'
 import MobileLayout from '@/layouts/MobileLayout.vue'
 import MobileTabBar from '@/components/mobile/MobileTabBar.vue'
 
@@ -65,12 +66,14 @@ describe('mobile tab bar', () => {
   it.each([320, 360, 390, 430])('keeps every tab inside the bar at %ipx', async (width) => {
     await page.viewport(width, 844)
     setActivePinia(createPinia())
+    // The widest the bar gets: six tabs, Radio included.
+    useAuthStore().capabilities.internetRadio = true
     const wrapper = mountShell(vi.fn())
     await new Promise((resolve) => setTimeout(resolve, 80))
 
     const bar = wrapper.get('.mobile-tabbar').element.getBoundingClientRect()
     const buttons = wrapper.findAll('.mobile-tabbar .v-btn')
-    expect(buttons).toHaveLength(5)
+    expect(buttons).toHaveLength(6)
 
     for (const button of buttons) {
       const tab = button.element.getBoundingClientRect()

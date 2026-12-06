@@ -118,3 +118,32 @@ describe('the mobile shell after the phone turns', () => {
     expect(scrollTo).not.toHaveBeenCalled()
   })
 })
+
+// In the Android app the logo is the switch between this phone and the
+// paired desktop's remote; anywhere else it is only a logo.
+describe('the mobile shell logo', () => {
+  afterEach(() => {
+    delete window.BeaconAndroid
+    vi.useRealTimers()
+  })
+
+  function holdLogo(wrapper: VueWrapper) {
+    const logo = wrapper.get('.mobile-app-bar__logo')
+    void logo.trigger('pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 })
+    vi.advanceTimersByTime(600)
+    void logo.trigger('pointerup', { pointerType: 'touch' })
+  }
+
+  it('switches to the desktop on a long-press, in the app', () => {
+    vi.useFakeTimers()
+    const openDesktopRemote = vi.fn()
+    window.BeaconAndroid = { openDesktopRemote } as unknown as Window['BeaconAndroid']
+    holdLogo(mountLayout('m-library'))
+    expect(openDesktopRemote).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing in a browser', () => {
+    vi.useFakeTimers()
+    expect(() => holdLogo(mountLayout('m-library'))).not.toThrow()
+  })
+})

@@ -19,6 +19,13 @@ import { usePlaybackStore } from './playback'
 // a station change can tell whose it was.
 let pendingTitle: { title: string | null; url: string } | null = null
 let pendingTitleTimer: ReturnType<typeof setTimeout> | null = null
+// When the held title is due, and what showing it does: the timer is not
+// the only thing that may release it. A hidden page's timers can be held
+// back far longer than they asked for (the Android app with the screen
+// off), so releaseDueTitle() lets something that does keep running there
+// release it on time.
+let pendingTitleDueAt = 0
+let pendingTitleRelease: (() => void) | null = null
 
 // True while loadOlder() has a page request out. Module-level rather than
 // store state for the same reason as pendingTitle above: nothing renders
@@ -309,15 +316,17 @@ export const useRadioMetadataStore = defineStore('radioMetadata', {
           pendingTitle = { title: metadata.title, url: station.streamUrl }
           // Bring in whatever the hold is not about while the title waits.
           applyLog(metadata.title)
-          pendingTitleTimer = setTimeout(() => {
-            pendingTitleTimer = null
-            pendingTitle = null
+          const release = () => {
+            this.cancelPendingTitle()
             // Same guard as above, for the wait rather than the request:
             // a station change during the hold makes this title somebody
             // else's.
             if (playback.radioStation?.streamUrl !== station.streamUrl) return
             showTitle()
-          }, holdSeconds * 1000)
+          }
+          pendingTitleRelease = release
+          pendingTitleDueAt = Date.now() + holdSeconds * 1000
+          pendingTitleTimer = setTimeout(release, holdSeconds * 1000)
         })
         .catch(() => {})
     },
@@ -330,6 +339,13 @@ export const useRadioMetadataStore = defineStore('radioMetadata', {
       if (pendingTitleTimer !== null) clearTimeout(pendingTitleTimer)
       pendingTitleTimer = null
       pendingTitle = null
+      pendingTitleRelease = null
+    },
+
+    /** Shows a held title whose hold has run out, if its timer has not
+     * fired yet - see pendingTitleDueAt. */
+    releaseDueTitle(): void {
+      if (pendingTitleRelease !== null && Date.now() >= pendingTitleDueAt) pendingTitleRelease()
     },
 
     /** Polls faster than the 8s interval for as long as it takes the

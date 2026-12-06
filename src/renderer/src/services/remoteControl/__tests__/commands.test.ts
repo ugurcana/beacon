@@ -5,6 +5,7 @@ import { useLibraryStore } from '@/stores/library'
 import { useConnectStore } from '@/stores/connect'
 import { useRemoteControlStore } from '@/stores/remoteControl'
 import { useAutoplayStore } from '@/stores/autoplay'
+import { useRadioGroupsStore } from '@/stores/radioGroups'
 import { useAuthStore } from '@/stores/auth'
 import { useGroupVolumeStore } from '@/stores/groupVolume'
 import { useFanartStore } from '@/stores/fanart'
@@ -20,7 +21,7 @@ import {
 } from '../commands'
 import { makeSong, makeStatus } from '@/stores/__tests__/fixtures'
 import type { SubsonicClient } from '@/services/subsonic/client'
-import type { Playlist, RadioStation, Artist } from '@/types/library'
+import type { Playlist, RadioGroup, RadioStation, Artist } from '@/types/library'
 import { RADIO_FAVICON_CACHE_VERSION } from '@/services/connect/radio'
 import { saveSongSort } from '@/services/library/songBrowse'
 import { i18n } from '@/i18n'
@@ -759,6 +760,40 @@ describe('handleRemoteCommand', () => {
 
       expect(fetchSpy).toHaveBeenCalledOnce()
       expect(playSpy).toHaveBeenCalledWith(station)
+    })
+  })
+
+  describe('play-radio-group', () => {
+    const group: RadioGroup = {
+      id: 'g1',
+      name: 'Morning',
+      stationIds: ['s1'],
+      lastStationId: null,
+    }
+
+    it('fetches the station list first, then plays the stored group', async () => {
+      const library = useLibraryStore()
+      useRadioGroupsStore().groups = [group]
+      const fetchSpy = vi.spyOn(library, 'fetchRadioStations').mockResolvedValue()
+      const playSpy = vi.spyOn(usePlaybackStore(), 'playRadioGroup').mockResolvedValue()
+
+      await handleRemoteCommand('play-radio-group', { groupId: 'g1' })
+
+      expect(fetchSpy).toHaveBeenCalledOnce()
+      expect(playSpy).toHaveBeenCalledWith(group)
+    })
+
+    it('ignores an id no group has', async () => {
+      const library = useLibraryStore()
+      library.radioStations = [
+        { id: 's1', name: 'Chill FM', streamUrl: 'https://stream.example', homePageUrl: null },
+      ]
+      useRadioGroupsStore().groups = [group]
+      const playSpy = vi.spyOn(usePlaybackStore(), 'playRadioGroup').mockResolvedValue()
+
+      await handleRemoteCommand('play-radio-group', { groupId: 'unknown' })
+
+      expect(playSpy).not.toHaveBeenCalled()
     })
   })
 
@@ -1597,6 +1632,7 @@ describe('resolveRemoteQuery', () => {
           favicon_hint: null,
         },
       ],
+      groups: [],
     })
   })
 
@@ -1622,6 +1658,44 @@ describe('resolveRemoteQuery', () => {
       home_page_url: 'https://chill.example',
       favicon_hint: 'https://chill.example/logo.png',
     })
+  })
+
+  it('radio-request lists the groups in store order, counting only stations that still exist', async () => {
+    const library = useLibraryStore()
+    library.radioStations = [
+      {
+        id: 's1',
+        name: 'Chill FM',
+        streamUrl: 'https://one.example',
+        homePageUrl: 'https://chill.example',
+      },
+      { id: 's2', name: 'Deep FM', streamUrl: 'https://two.example', homePageUrl: null },
+    ]
+    useRadioGroupsStore().groups = [
+      { id: 'g1', name: 'Morning', stationIds: ['gone', 's1', 's2'], lastStationId: null },
+      { id: 'g2', name: 'Later', stationIds: ['gone'], lastStationId: null },
+    ]
+
+    const result = (await resolveRemoteQuery('radio-request', {})) as {
+      groups: {
+        id: string
+        name: string
+        station_count: number
+        favicon_url: string | null
+      }[]
+    }
+
+    expect(result.groups).toEqual([
+      {
+        id: 'g1',
+        name: 'Morning',
+        // The unknown id is not a station to step to, so it is not counted.
+        station_count: 2,
+        // The first station that still exists, not the first id in the group.
+        favicon_url: remoteRadioFaviconUrl('https://chill.example', 32, null),
+      },
+      { id: 'g2', name: 'Later', station_count: 0, favicon_url: null },
+    ])
   })
 
   /** Opening the sheet takes the last sweep's result; its rescan button

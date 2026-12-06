@@ -1,5 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { fetchConnect } from '../http'
+import { useAuthStore } from '@/stores/auth'
+import { settleNativeGet } from '@/services/nativeHttp'
 import {
   fetchRadioMetadata,
   fetchRadioTitleHistory,
@@ -49,6 +52,51 @@ describe('radioMetadata', () => {
       vi.mocked(fetchConnect).mockRejectedValue(new Error('unreachable'))
 
       expect(() => stopRadioMetadataWatch()).not.toThrow()
+    })
+  })
+
+  // The Android app with the screen off: the hidden page's own responses
+  // are held back there, so the app makes the request and answers through
+  // the bridge (services/nativeHttp.ts).
+  describe('fetchRadioMetadata in the Android app', () => {
+    let hidden: { mockRestore(): void }
+    const httpGet = vi.fn()
+
+    beforeEach(() => {
+      setActivePinia(createPinia())
+      Object.assign(useAuthStore(), { apiUrl: '/api', connectToken: 'tok', sessionId: 'sess' })
+      window.BeaconAndroid = { httpGet } as unknown as Window['BeaconAndroid']
+      hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    })
+
+    afterEach(() => {
+      delete window.BeaconAndroid
+      hidden.mockRestore()
+    })
+
+    it('asks the app while hidden, with the same credentials', async () => {
+      const result = fetchRadioMetadata(5)
+      expect(fetchConnect).not.toHaveBeenCalled()
+      const [id, url, headers] = httpGet.mock.calls[0]!
+      expect(url).toBe(`${window.location.origin}/api/radio-metadata?since=5`)
+      expect(JSON.parse(headers)).toEqual({ 'X-Connect-Token': 'tok', 'X-Connect-Session': 'sess' })
+
+      settleNativeGet(id, 200, JSON.stringify({ url: 'u', title: 'A - B', history: [] }))
+      await expect(result).resolves.toMatchObject({ title: 'A - B' })
+    })
+
+    it('fails like a fetch would when the app got no answer', async () => {
+      const result = fetchRadioMetadata()
+      settleNativeGet(httpGet.mock.calls[0]![0], 0, '')
+      await expect(result).rejects.toThrow()
+    })
+
+    it('uses its own fetch while the page is on screen', async () => {
+      hidden.mockRestore()
+      vi.mocked(fetchConnect).mockResolvedValue({ url: null, title: null, history: [] })
+      await fetchRadioMetadata()
+      expect(fetchConnect).toHaveBeenCalled()
+      expect(httpGet).not.toHaveBeenCalled()
     })
   })
 

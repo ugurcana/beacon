@@ -35,6 +35,7 @@ const SHELL_PATHS = [
   './js/split-line.js',
   './js/playlist-row.js',
   './js/radio-row.js',
+  './js/group-row.js',
   './js/section-scrubber.js',
   './js/filter-sheet.js',
   './js/top-bar-search.js',

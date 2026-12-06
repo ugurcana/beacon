@@ -48,6 +48,31 @@ Because the app loads the server's own interface, an update you deploy to the
 server reaches the app the next time it opens. Only a change to the native
 player needs a new APK.
 
+## Controlling Beacon on your computer
+
+If you also run the Beacon app on your computer, this app can switch to that
+computer's remote control and back - the phone keeps playing, and the
+computer's playback is the one you are steering.
+
+1. On the computer, open Beacon → **Settings** → **Remote control**.
+2. On the phone, open **More** → **Control desktop**.
+3. Scan the code shown on the computer, or copy the link under it and paste
+   it into the phone.
+
+The computer is remembered. After that, **long-press the Beacon logo** at the
+top left to switch between your phone and the computer, either way round; a
+small badge on the logo (a phone or a monitor) shows which one you are
+looking at. Switching never interrupts playback. **Control desktop** in More,
+the long-press shortcut on the app icon, and the back button work too.
+
+**Pair again** and **Forget desktop** are in the menu (⋮) on the Control
+desktop row in More; **Forget desktop** also clears the pairing saved on this
+phone, so pair again to use it. The logo switch on the computer's side needs
+Beacon 1.14.11 or later on the computer.
+
+The desktop's remote control has to be switched on for this: Beacon can only
+pair while **Remote control** is enabled on the computer.
+
 ## What it does not do yet
 
 - No offline downloads and no Android Auto.

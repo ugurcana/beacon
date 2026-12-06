@@ -8,7 +8,7 @@ import android.webkit.JavascriptInterface
  * thread. The instance is attached only while the loaded page is the
  * configured server's origin (see MainActivity).
  */
-class BeaconBridge {
+class BeaconBridge(private val server: () -> String?) {
     @JavascriptInterface
     fun load(url: String, startPositionSeconds: Double, isLive: Boolean, isHls: Boolean) {
         PlaybackService.instance?.load(url, startPositionSeconds, isLive, isHls)
@@ -57,4 +57,26 @@ class BeaconBridge {
     @JavascriptInterface
     fun getState(): String =
         PlaybackService.instance?.stateJson() ?: BridgeJson.state(PlaybackSnapshot())
+
+    /** The More page's Control desktop row menu: pair again, forget. */
+    @JavascriptInterface
+    fun desktopRemoteMenu() {
+        BridgeHub.requestDesktopRemoteMenu()
+    }
+
+    /** A GET to the server's own backend, answered as an `httpResult`
+     * event - see NativeHttp for why the page cannot always do it itself. */
+    @JavascriptInterface
+    fun httpGet(id: Int, url: String, headersJson: String) {
+        NativeHttp.get(id, url, headersJson, server())
+    }
+
+    /** The More page's "Control desktop" row: switches this activity to the
+     * paired desktop's remote-control page. Nothing here starts a screen of
+     * its own; the activity owns both WebViews and only changes which one is
+     * on top. */
+    @JavascriptInterface
+    fun openDesktopRemote() {
+        BridgeHub.requestDesktopRemote()
+    }
 }

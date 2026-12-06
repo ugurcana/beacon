@@ -44,7 +44,9 @@
      - app.css's .app-bar. The wordmark shows on Now Playing only; every
      - other page has the search field in its place (js/top-bar-search.js). -->
       <header class="app-bar">
-        <i class="mdi mdi-lighthouse-on app-bar__icon"></i>
+        <!-- In the Android app a long-press on the logo switches back to the
+             phone's own screen (app.js's initAppSwitch()). -->
+        <span id="app-bar-logo" class="app-bar__logo"><i class="mdi mdi-lighthouse-on app-bar__icon"></i></span>
         <span class="app-bar__title">Beacon</span>
         <!-- Where a view hangs its own actions, the same way MobileLayout.vue
              gives Now Playing's toolbar a home in the app bar. -->

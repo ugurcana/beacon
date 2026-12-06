@@ -90,4 +90,15 @@ interface BeaconAndroidBridge {
   setMetadata(json: string): void
   setAvailableCommands(json: string): void
   getState(): string
+  /** Switches the app to the paired desktop's remote-control page (the
+   * More page's "Control desktop"). Optional: the server's page is deployed
+   * separately from the APK, so a newer page meets apps built without it. */
+  openDesktopRemote?(): void
+  /** Pair again / Forget desktop, as a native dialog (the More page's
+   * Control desktop row menu). */
+  desktopRemoteMenu?(): void
+  /** A GET to the server's own origin, made natively and answered as an
+   * `httpResult` event (services/nativeHttp.ts). Optional for the same
+   * reason as above. */
+  httpGet?(id: number, url: string, headersJson: string): void
 }
