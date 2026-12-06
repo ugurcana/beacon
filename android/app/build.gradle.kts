@@ -8,10 +8,15 @@ val beaconVersion = packageJson["version"] as String
 val versionParts = beaconVersion.split(".").map { part ->
     part.takeWhile(Char::isDigit).toIntOrNull() ?: 0
 }
+// Two digits are left free under each release for local test builds
+// (BEACON_DEV_BUILD, scripts/android-dev-build.sh): 1.14.10 is 1141000, its
+// test builds 1141001-1141099, and 1.14.11 (1141100) installs over all of them.
+val beaconDevBuild = System.getenv("BEACON_DEV_BUILD")?.toIntOrNull()?.coerceIn(0, 99) ?: 0
 val beaconVersionCode =
-    versionParts.getOrElse(0) { 0 } * 10000 +
-        versionParts.getOrElse(1) { 0 } * 100 +
-        versionParts.getOrElse(2) { 0 }
+    versionParts.getOrElse(0) { 0 } * 1_000_000 +
+        versionParts.getOrElse(1) { 0 } * 10_000 +
+        versionParts.getOrElse(2) { 0 } * 100 +
+        beaconDevBuild
 
 // Set by the release workflow. A local debug build needs none of them.
 val releaseKeystore = System.getenv("ANDROID_KEYSTORE_PATH")
@@ -30,7 +35,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = beaconVersionCode
-        versionName = beaconVersion
+        versionName = if (beaconDevBuild > 0) "$beaconVersion-dev$beaconDevBuild" else beaconVersion
     }
 
     buildFeatures {
