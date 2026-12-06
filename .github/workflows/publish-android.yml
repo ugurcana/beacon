@@ -75,8 +75,9 @@ jobs:
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   VERSION: ${{ steps.version.outputs.value }}
-              run: gh release upload "v$VERSION" "Beacon-$VERSION-android.apk" \
-                  --repo "${{ github.repository }}" --clobber
+              run: |
+                  gh release upload "v$VERSION" "Beacon-$VERSION-android.apk" \
+                      --repo "${{ github.repository }}" --clobber
 
             - name: Remove the signing keystore
               if: always()
