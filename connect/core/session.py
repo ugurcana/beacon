@@ -190,11 +190,6 @@ class SessionState:
         # reports its own title changes (via the same _set_radio_title
         # callback) instead of a second, independent ICY watch.
         self.radio_relay: RadioRelay | None = None
-        # The quality settings the last cast dispatch started its relay
-        # under (max bitrate, format — see routes/playback.py's
-        # /play-url), kept after the relay itself is gone so /resume can
-        # start the station again the same way after /pause ended it.
-        self.radio_relay_settings: tuple[int | None, str | None] = (None, None)
         # Polls a Chromecast/DLNA target's own reported position while
         # radio is casting to it — see core/radio_position.py's module
         # docstring for why only those two protocols, and why one tracker
@@ -544,11 +539,9 @@ class SessionState:
           simply never got that call out (a closed window, a killed app) —
           and the next /stream/radio-local starts a fresh one anyway.
 
-        Paused is the one absence that still means nothing: /pause ends the
-        relay itself now (routes/playback.py), so a pause this backend did
-        not order — a cast device with no native pause stopping its own
-        transport, a Sonos auto-pausing seconds into its dispatch — closes
-        its connection here exactly like leaving would, and it is expected
+        Paused is the one absence that means nothing: /pause ends the relay
+        itself, so a pause seen here is one the device made on its own (a
+        Sonos auto-pausing seconds into its dispatch), and it is expected
         back on /resume."""
         st = self.state
         if st.radio_info is not None and st.clock.is_paused:
@@ -586,8 +579,6 @@ class SessionState:
         would mean tearing the station down and reconnecting mid-listen,
         and the setting takes effect on the next station either way."""
         if self.radio_relay is not None and self.radio_relay.url == url:
-            # A watch left over from a previous direct play still has to go;
-            # the relay that is already running reports the titles now.
             self.stop_radio_metadata_watch()
             return self.radio_relay
         await self.stop_radio_relay()
@@ -603,15 +594,11 @@ class SessionState:
         await relay.start()
         self.radio_relay = relay
         self.last_radio_redispatch = 0.0
-        # The relay reads the station's titles itself, through the same
-        # callback this watch feeds. A watch left running from direct/local
-        # playback would be a second connection to the station, and it keeps
-        # reconnecting on its own — so switching "direct" off mid-station
-        # used to leave it there forever. Called after `radio_relay` is set:
-        # stop_radio_metadata_watch() deliberately keeps the title and cover
-        # when a relay is what reports them (see its own comment), and the
-        # new relay's first title must not be blanked by stopping the old
-        # watcher on its way in.
+        # The relay reads the titles itself, so a watch left over from direct
+        # playback would be a second connection to the station - and one that
+        # reconnects on its own forever. Stopped only now that radio_relay is
+        # set, so the relay's first title survives (see
+        # stop_radio_metadata_watch()).
         self.stop_radio_metadata_watch()
         return relay
 

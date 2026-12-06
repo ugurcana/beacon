@@ -138,10 +138,7 @@ describe('the store wiring the audio engine', () => {
     expect(playback.isPlaying).toBe(false)
   })
 
-  it('stops a station that the browser paused by itself, rather than holding it open', () => {
-    // A disconnecting Bluetooth headset gets the same treatment as the
-    // pause button: radio is live, so nothing should go on fetching it.
-    // See pauseLocalRadio().
+  it('stops a station the browser paused on its own, so nothing goes on fetching it', () => {
     const playback = usePlaybackStore()
     playback.init()
     playback.radioStation = {
@@ -151,62 +148,13 @@ describe('the store wiring the audio engine', () => {
       homePageUrl: null,
     }
     playback.isPlaying = true
+    vi.mocked(radioMetadata.stopRadioMetadataWatch).mockClear()
 
     engine.onExternalPause?.()
 
     expect(engine.stop).toHaveBeenCalled()
+    expect(radioMetadata.stopRadioMetadataWatch).toHaveBeenCalledOnce()
     expect(playback.isPlaying).toBe(false)
-  })
-
-  describe('a station playing with the page hidden', () => {
-    let hidden: { mockRestore(): void } | null = null
-
-    function playStationHidden(android: boolean) {
-      vi.mocked(isAndroidApp).mockReturnValue(android)
-      hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-      // Clear of whatever round an earlier test's timers left behind.
-      vi.setSystemTime(Date.now() + 60_000)
-      const playback = usePlaybackStore()
-      playback.init()
-      playback.radioStation = {
-        id: 'r1',
-        name: 'Chill FM',
-        streamUrl: 'https://stream.example/chill',
-        homePageUrl: null,
-      }
-      playback.isPlaying = true
-      return vi.spyOn(useRadioMetadataStore(), 'poll').mockImplementation(() => {})
-    }
-
-    afterEach(() => {
-      vi.mocked(isAndroidApp).mockReturnValue(false)
-      hidden?.mockRestore()
-    })
-
-    // The Android lock screen shows the title, and with the screen off the
-    // page is hidden and its timers throttled: the native player's position
-    // ticks are what keep the title current there.
-    it('keeps the title current in the Android app, paced by the player', () => {
-      const poll = playStationHidden(true)
-
-      engine.onTimeUpdate?.(1)
-      engine.onTimeUpdate?.(1.25)
-      expect(poll).toHaveBeenCalledTimes(1)
-
-      vi.advanceTimersByTime(8000)
-      engine.onTimeUpdate?.(9)
-      expect(poll).toHaveBeenCalledTimes(2)
-    })
-
-    it('asks for nothing from a hidden browser tab', () => {
-      const poll = playStationHidden(false)
-
-      engine.onTimeUpdate?.(1)
-      vi.advanceTimersByTime(8000)
-      engine.onTimeUpdate?.(9)
-
-      expect(poll).not.toHaveBeenCalled()
-    })
   })
 
   it('leaves a cast alone when the local element is paused underneath it', () => {

@@ -628,10 +628,9 @@ class RadioRelay:
 
         The callback answers whether it actually ended this: a session that
         is merely *paused* has an entirely expected reason for nothing being
-        connected — /pause ends the relay itself, so a pause seen here is one
-        this backend did not order: a cast device that stops its own
-        transport (a Sonos auto-pausing seconds into its dispatch) closes its
-        connection here too, and it is expected back on /resume. The same
+        connected (/pause ends the relay itself, so this is a device that
+        paused on its own and is expected back on /resume), and says so by
+        declining. The same
         question routes/stream.py's _mark_disconnected_if_not_reconnected()
         asks of clock.is_paused before concluding a track's device is
         gone."""

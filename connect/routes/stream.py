@@ -714,16 +714,11 @@ async def radio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
         return StreamingResponse(
             iter([b""]), media_type=FALLBACK_FORMAT.content_type, status_code=204
         )
-    if session.radio_relay is None and session.state.clock.is_paused:
-        # A paused station is not being fetched by anything (see
-        # routes/playback.py's /pause, which ends the relay). A device that
-        # reopens this URL while paused — a transport-problem redispatch
-        # (routes/upnp.py) or its own retry — would otherwise fall through to
-        # the re-encoding path below, which opens a *fresh* connection to the
-        # station: exactly the streaming a pause is supposed to end. /resume
-        # starts a relay and re-dispatches the device, so there is nothing
-        # lost by answering nothing here.
-        logger.info("[stream] Station is paused — nothing to serve, returning 204")
+    if radio_info.get("relayed") and session.radio_relay is None and session.state.clock.is_paused:
+        # /pause ended the relay. Falling through would fetch the station
+        # afresh for a device reconnecting while paused; /resume
+        # re-dispatches it once the relay is back.
+        logger.info("[stream] Radio is paused — returning 204")
         return StreamingResponse(
             iter([b""]), media_type=FALLBACK_FORMAT.content_type, status_code=204
         )

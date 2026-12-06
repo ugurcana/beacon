@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Everything in upstream Beacon 1.15.0, on top of this fork's own changes: its own section of the changelog lists what that brings
 - The library switch is upstream's library picker now: several libraries can be shown at once, the choice follows your account to your other devices, and the Remote, party guests, Home and Stats keep to it too. A library picked with the old switch has to be picked again
 
+### Fixed
+
+- Switching "Play radio straight from the station" off while a station was playing left a second connection to the station open until Beacon was restarted
+
 ## [1.15.0] - 2026-12-06
 
 ### Added

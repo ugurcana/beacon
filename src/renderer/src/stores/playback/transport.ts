@@ -356,8 +356,6 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       const engine = getAudioEngine()
       if (this.isPlaying) {
         if (this.radioStation) {
-          // Not a pause: a station is live, and the station's own server
-          // counts a paused connection as a listener. See pauseLocalRadio().
           this.pauseLocalRadio()
         } else {
           engine.pause()
