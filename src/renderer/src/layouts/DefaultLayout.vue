@@ -141,6 +141,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useExternalSourceStore } from '@/stores/externalSource'
 import { useUpdateStore } from '@/stores/update'
 import { loadSidebarCollapsed, saveSidebarCollapsed } from '@/services/sidebarSetting'
+import { getAccountKey } from '@/services/accountKey'
 
 // How wide the rail is with its labels showing — see the drawer's own
 // comment in the template for where the number comes from.
@@ -182,6 +183,10 @@ export default {
     },
     playbackStore() {
       return usePlaybackStore()
+    },
+    /** Whose sidebar setting this is - see the watcher below. */
+    sidebarAccount(): string | null {
+      return getAccountKey()
     },
     drawersStore() {
       return useDrawersStore()
@@ -228,6 +233,15 @@ export default {
     },
   },
   watch: {
+    // The setting is per account, and this layout is on screen before the
+    // account is known: App.vue picks it for the very first, still
+    // unresolved route, ahead of the router guard's restore(). Read then, it
+    // came from the no-account slot and the rail always opened collapsed,
+    // whatever was saved. So it is read again once the account resolves
+    // (or changes).
+    sidebarAccount() {
+      this.sidebarCollapsed = loadSidebarCollapsed()
+    },
     // Immediate: this layout can mount with the drawer already open - an
     // iPad turned from the phone shell, where it was opened or remembered
     // open out of sight. Without it the button showed the queue open and
