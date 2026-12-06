@@ -7,11 +7,13 @@ import { useTransitionsStore } from '../transitions'
 import { getAudioEngine } from '@/services/audioEngine'
 import { getLocalMix, STALE_PAUSE_MS } from '@/services/playback/localMix'
 import * as streamQuality from '@/services/streamQuality'
+import { isAndroidApp } from '@/services/platform'
 import type { SubsonicClient } from '@/services/subsonic/client'
 import type { MixTransition } from '@/services/connect/types'
 import { makeSong, makeStatus } from './fixtures'
 
 vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn() }))
+vi.mock('@/services/platform', () => ({ isAndroidApp: vi.fn(() => false) }))
 vi.mock('@/services/connect/accountSettings', () => ({
   pushAccountSettings: vi.fn().mockResolvedValue({}),
 }))
@@ -83,6 +85,7 @@ describe('playback with transitions', () => {
     setActivePinia(createPinia())
     localStorage.clear()
     vi.clearAllMocks()
+    vi.mocked(isAndroidApp).mockReturnValue(false)
     mix = fakeMix()
     engine = fakeEngine()
     vi.mocked(getLocalMix).mockReturnValue(mix as never)
@@ -124,6 +127,15 @@ describe('playback with transitions', () => {
     it('falls back to the song on its own when connect cannot start a mix', async () => {
       mix.start.mockRejectedValueOnce(new Error('connect down'))
       await playingQueue()
+      expect(engine.play).toHaveBeenCalled()
+    })
+
+    it('is off in the Android app, whose native player has no Web Audio mix', async () => {
+      vi.mocked(isAndroidApp).mockReturnValue(true)
+
+      await playingQueue()
+
+      expect(mix.start).not.toHaveBeenCalled()
       expect(engine.play).toHaveBeenCalled()
     })
 

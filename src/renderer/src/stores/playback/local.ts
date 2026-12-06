@@ -5,6 +5,7 @@ import { useLibraryStore } from '../library'
 import { useTransitionsStore } from '../transitions'
 import type { Song } from '@/types/library'
 import { getLocalMix, upcomingSongs } from '@/services/playback/localMix'
+import { isAndroidApp } from '@/services/platform'
 import { runtime } from './shared'
 import type { PlaybackContext } from './context'
 
@@ -137,9 +138,14 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
 
   /** Whether this device plays through a mix (transitions on, see
    * services/playback/localMix.ts) rather than song by song - on WebKit
-   * as a live HLS playlist. */
+   * as a live HLS playlist.
+   *
+   * Not in the Android app: that player is ExoPlayer, and the mix's
+   * advantages there (seamless gapless, crossfade) would have to come from
+   * the native side. Playback then behaves exactly as with transitions
+   * off, while casting keeps its server-side mix. */
   localMixWanted(): boolean {
-    return useTransitionsStore().enabled && !this.radioStation
+    return useTransitionsStore().enabled && !this.radioStation && !isAndroidApp()
   },
 
   /** Starts (or loads) this device's mix from `song` at `position` - the

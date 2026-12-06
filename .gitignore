@@ -53,6 +53,13 @@ build/ffmpeg/ffmpeg
 build/ffmpeg/ffmpeg.exe
 build/ffmpeg/.built
 
+# Android/Gradle build output and the release workflow's temporary keystore
+android/.gradle
+android/.kotlin
+android/build
+android/app/build
+android/local.properties
+android/release.keystore
 
 # docker-compose.yaml's persistent volume mount (AirPlay pairing credentials)
 /data

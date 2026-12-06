@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Beacon's own icon, inset enough that an adaptive launcher's mask does
+     not clip it. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_launcher_source"
+    android:insetBottom="18%"
+    android:insetLeft="18%"
+    android:insetRight="18%"
+    android:insetTop="18%" />

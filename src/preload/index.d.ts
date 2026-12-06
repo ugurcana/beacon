@@ -69,5 +69,25 @@ declare global {
     __CONNECT_URL__?: string
     __CONNECT_URL_BASE__?: string
     __CONNECT_TOKEN__?: string
+    // Present only in the Android app, and only while the loaded page is
+    // the configured server's own origin. See services/platform.ts and
+    // services/nativeAudioEngine.ts.
+    BeaconAndroid?: BeaconAndroidBridge
+    __beaconAndroidEvent?: (payload: string) => void
   }
+}
+
+/** The JavaScript bridge to the app's Media3 player (android/.../
+ * BeaconBridge.kt). Methods take and return primitives or JSON strings. */
+interface BeaconAndroidBridge {
+  load(url: string, startPositionSeconds: number, isLive: boolean, isHls: boolean): void
+  play(): void
+  pause(): void
+  stop(): void
+  seek(seconds: number): void
+  setVolume(volume: number): void
+  setReplayGain(multiplier: number): void
+  setMetadata(json: string): void
+  setAvailableCommands(json: string): void
+  getState(): string
 }

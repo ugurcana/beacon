@@ -11,6 +11,9 @@ import {
   headroomDb,
   type EqualizerBand,
 } from './equalizer'
+import { isAndroidApp } from './platform'
+import { NativeAudioEngine } from './nativeAudioEngine'
+import type { PlaybackEngine } from './playbackEngine'
 
 /** `bands` split into what the ten fixed peaking nodes can play - one
  * gain per EQ_FREQUENCIES entry - and the rest, which needs filters of its
@@ -216,7 +219,7 @@ function webAudioAllowed(): boolean {
   }
 }
 
-export class AudioEngine {
+export class AudioEngine implements PlaybackEngine {
   private readonly audio: HTMLAudioElement
   private audioContext: AudioContext | null = null
   private analyserNode: AnalyserNode | null = null
@@ -1520,10 +1523,12 @@ export class AudioEngine {
   }
 }
 
-let instance: AudioEngine | null = null
+let instance: PlaybackEngine | null = null
 
-export function getAudioEngine(): AudioEngine {
-  if (!instance) instance = new AudioEngine()
+/** One engine for the whole app lifetime. Android gets the native player;
+ * every browser and Electron get the <audio> element-backed engine above. */
+export function getAudioEngine(): PlaybackEngine {
+  if (!instance) instance = isAndroidApp() ? new NativeAudioEngine() : new AudioEngine()
   return instance
 }
 

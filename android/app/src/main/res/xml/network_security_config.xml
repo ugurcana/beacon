@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The server address is typed by the listener, so it cannot be a fixed
+     domain list. LAN and Tailscale addresses are plain http; https keeps
+     the platform's normal verification, plus a CA the user installed for a
+     self-signed server. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

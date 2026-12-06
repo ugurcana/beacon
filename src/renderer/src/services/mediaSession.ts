@@ -1,6 +1,11 @@
 import { usePlaybackStore } from '@/stores/playback'
 import { useRadioMetadataStore } from '@/stores/radioMetadata'
 import { useLibraryStore } from '@/stores/library'
+import { isAndroidApp } from './platform'
+import { setAndroidRemoteHandler } from './androidRemote'
+import { radioFaviconUrl } from './connect/radio'
+import { radioCoverSource } from './connect/radioMetadata'
+import { useAuthStore } from '@/stores/auth'
 
 // OS-level media keys (keyboard multimedia keys, Windows/macOS lock-screen
 // controls, and the GNOME/KDE media widget on Linux over MPRIS) all read
@@ -37,6 +42,11 @@ let lastMetadataKey: string | null = null
 let lastPlaybackState: MediaSessionPlaybackState | null = null
 let lastQueueHandlersSet: boolean | null = null
 let lastPositionState: { key: string; position: number; at: number } | null = null
+
+// The Android counterparts. Kept apart from the browser bookkeeping above:
+// only one of the two paths ever runs in a given app.
+let lastAndroidMetadataKey: string | null | undefined = undefined
+let lastAndroidCommandsKey: string | null = null
 
 // How far the store's position may be from where the OS has been
 // extrapolating it since the last update before it is told again. Anything
@@ -191,6 +201,10 @@ function setQueueHandlers(wanted: boolean): void {
  * environments without the API (Docker/web on an older or non-Chromium
  * browser) — becomes a no-op rather than throwing. */
 export function initMediaSession(): void {
+  if (isAndroidApp()) {
+    initAndroidMediaSession()
+    return
+  }
   if (!('mediaSession' in navigator)) return
   const playback = usePlaybackStore()
 
@@ -228,9 +242,135 @@ export function initMediaSession(): void {
  * Asserting them again whenever sound starts covers that, and a listener
  * replaced later on. */
 export function reassertActionHandlers(): void {
+  if (isAndroidApp()) return
   if (!('mediaSession' in navigator) || lastQueueHandlersSet === null) return
   setTransportHandlers()
   setQueueHandlers(lastQueueHandlersSet)
+}
+
+/** The Android app has no browser media session to register: the native
+ * MediaSessionService owns the lock screen and notification. Metadata and
+ * which buttons exist are pushed over the bridge instead, and the buttons
+ * it sends back are routed through the same store actions the browser's
+ * handlers above use. */
+function initAndroidMediaSession(): void {
+  const playback = usePlaybackStore()
+
+  setAndroidRemoteHandler(({ action, position }) => {
+    switch (action) {
+      case 'play':
+        if (!playback.isPlaying) void playback.togglePlay()
+        break
+      case 'pause':
+        if (playback.isPlaying) void playback.togglePlay()
+        break
+      case 'toggle':
+        void playback.togglePlay()
+        break
+      case 'next':
+        void playback.playNext()
+        break
+      case 'previous':
+        void playback.playPrevious()
+        break
+      case 'seek':
+        if (position != null) void playback.seek(position)
+        break
+    }
+  })
+
+  playback.$subscribe(
+    () => {
+      updateAndroidMetadata()
+      updateAndroidCommands()
+    },
+    { detached: true },
+  )
+  // A station's title and cover live in their own store and change without
+  // the playback store noticing.
+  useRadioMetadataStore().$subscribe(() => updateAndroidMetadata(), { detached: true })
+  updateAndroidMetadata()
+  updateAndroidCommands()
+}
+
+/** The same metadata the browser path gives the OS, sent as JSON for the
+ * native MediaSession. Artwork stays a server path here; the app resolves
+ * it against the configured address and loads it itself. */
+function updateAndroidMetadata(): void {
+  const playback = usePlaybackStore()
+  const song = playback.currentSong
+  const radio = playback.radioStation
+  const radioMeta = radio ? useRadioMetadataStore() : null
+  const nowPlaying = radioMeta?.nowPlaying ?? null
+  const group = playback.radioGroup
+  const artworkUrl = song
+    ? song.coverArtId
+      ? useLibraryStore().client().coverArtUrl(song.coverArtId, 300)
+      : null
+    : radio
+      ? androidRadioArtwork(radio, radioMeta?.coverUrl ?? null)
+      : null
+  const key = song
+    ? `song:${song.id}:${artworkUrl ?? ''}`
+    : radio
+      ? `radio:${radio.name}:${nowPlaying ?? ''}:${group?.name ?? ''}:${artworkUrl ?? ''}`
+      : null
+  if (key === lastAndroidMetadataKey) return
+  lastAndroidMetadataKey = key
+
+  const bridge = window.BeaconAndroid
+  if (!bridge) return
+  if (!song && !radio) {
+    bridge.setMetadata('{}')
+    return
+  }
+
+  bridge.setMetadata(
+    JSON.stringify({
+      title: song?.title ?? radio?.name ?? '',
+      artist: song?.artist ?? nowPlaying ?? '',
+      album: song?.album ?? group?.name ?? '',
+      artworkUrl: artworkUrl ?? '',
+      duration: song?.duration ?? 0,
+      isLive: !!radio,
+    }),
+  )
+}
+
+/** The current track's cover when the station sends one, else the
+ * station's logo. Both go through connect, so the native side can fetch
+ * them from the server's own origin, the only one it loads artwork from. */
+function androidRadioArtwork(
+  station: { homePageUrl?: string | null; favicon?: string | null },
+  coverPath: string | null,
+): string | null {
+  const auth = useAuthStore()
+  const cover = radioCoverSource(coverPath, auth.apiUrl, auth.connectToken, auth.sessionId)
+  if (cover) return cover
+  if (!station.homePageUrl && !station.favicon) return null
+  return radioFaviconUrl(
+    auth.apiUrl,
+    auth.connectToken,
+    station.homePageUrl ?? '',
+    300,
+    station.favicon ?? '',
+  )
+}
+
+/** Which skip/seek buttons the notification should show. Same rule as
+ * updateQueueHandlers() above: a station has nowhere to skip to, a radio
+ * group does. */
+function updateAndroidCommands(): void {
+  const playback = usePlaybackStore()
+  const wanted = {
+    next: playback.hasNext,
+    previous: playback.hasPrevious,
+    seek: playback.radioGroupActive || playback.radioStation == null,
+  }
+  const key = JSON.stringify(wanted)
+  if (key === lastAndroidCommandsKey) return
+  lastAndroidCommandsKey = key
+  window.BeaconAndroid?.setAvailableCommands(key)
 }
 
 function setTransportHandlers(): void {
