@@ -190,6 +190,11 @@ class SessionState:
         # reports its own title changes (via the same _set_radio_title
         # callback) instead of a second, independent ICY watch.
         self.radio_relay: RadioRelay | None = None
+        # The quality settings the last cast dispatch started its relay
+        # under (max bitrate, format — see routes/playback.py's
+        # /play-url), kept after the relay itself is gone so /resume can
+        # start the station again the same way after /pause ended it.
+        self.radio_relay_settings: tuple[int | None, str | None] = (None, None)
         # Polls a Chromecast/DLNA target's own reported position while
         # radio is casting to it — see core/radio_position.py's module
         # docstring for why only those two protocols, and why one tracker
@@ -539,9 +544,12 @@ class SessionState:
           simply never got that call out (a closed window, a killed app) —
           and the next /stream/radio-local starts a fresh one anyway.
 
-        Paused is the one absence that means nothing: a cast device with no
-        native pause stops its transport, which closes its connection here
-        exactly like leaving would, and it is expected back on /resume."""
+        Paused is the one absence that still means nothing: /pause ends the
+        relay itself now (routes/playback.py), so a pause this backend did
+        not order — a cast device with no native pause stopping its own
+        transport, a Sonos auto-pausing seconds into its dispatch — closes
+        its connection here exactly like leaving would, and it is expected
+        back on /resume."""
         st = self.state
         if st.radio_info is not None and st.clock.is_paused:
             return False

@@ -136,6 +136,26 @@ describe('the store wiring the audio engine', () => {
     expect(playback.isPlaying).toBe(false)
   })
 
+  it('stops a station that the browser paused by itself, rather than holding it open', () => {
+    // A disconnecting Bluetooth headset gets the same treatment as the
+    // pause button: radio is live, so nothing should go on fetching it.
+    // See pauseLocalRadio().
+    const playback = usePlaybackStore()
+    playback.init()
+    playback.radioStation = {
+      id: 'r1',
+      name: 'Chill FM',
+      streamUrl: 'https://stream.example/chill',
+      homePageUrl: null,
+    }
+    playback.isPlaying = true
+
+    engine.onExternalPause?.()
+
+    expect(engine.stop).toHaveBeenCalled()
+    expect(playback.isPlaying).toBe(false)
+  })
+
   it('leaves a cast alone when the local element is paused underneath it', () => {
     const playback = usePlaybackStore()
     playback.init()

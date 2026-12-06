@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { useConnectStore } from '../connect'
 import { useLibraryStore } from '../library'
+import { useRadioGroupsStore } from '../radioGroups'
 import { usePlaybackStore } from '../playback'
 import { useRadioSettingsStore } from '../radioSettings'
 import { useEqualizerStore } from '../equalizer'
@@ -366,6 +367,48 @@ describe('playback transport', () => {
 
       expect(connectPlayback.resume).not.toHaveBeenCalled()
       expect(connectPlayback.play).toHaveBeenCalledWith('a', expect.anything())
+    })
+
+    it('pauses a cast station through the backend, which ends its relay there', async () => {
+      // One request covers both halves: /pause stops the device and the
+      // relay's own connection to the station (see routes/playback.py).
+      // Nothing to do here — the speaker holds the station, not this
+      // device, so the local element is not touched.
+      const playback = usePlaybackStore()
+      playback.radioStation = {
+        id: 'r1',
+        name: 'Chill FM',
+        streamUrl: 'https://stream.example/chill',
+        homePageUrl: null,
+      }
+      playback.isPlaying = true
+      castTo()
+
+      await playback.togglePlay()
+
+      expect(connectPlayback.pause).toHaveBeenCalledOnce()
+      expect(engine.stop).not.toHaveBeenCalled()
+      expect(radioMetadata.stopRadioMetadataWatch).not.toHaveBeenCalled()
+    })
+
+    it('restarts a cast station through /resume, which re-dispatches it live', async () => {
+      // /resume is the single place that starts the relay again and
+      // re-dispatches the device (see routes/playback.py), so the client
+      // has nothing else to send.
+      const playback = usePlaybackStore()
+      playback.radioStation = {
+        id: 'r1',
+        name: 'Chill FM',
+        streamUrl: 'https://stream.example/chill',
+        homePageUrl: null,
+      }
+      playback.isPlaying = false
+      castTo({ paused: true })
+
+      await playback.togglePlay()
+
+      expect(connectPlayback.resume).toHaveBeenCalledOnce()
+      expect(connectPlayback.playUrl).not.toHaveBeenCalled()
     })
 
     it('ignores a second press while the first is still in flight', async () => {
@@ -1436,6 +1479,20 @@ describe('playback transport', () => {
       expect(playback.radioStation?.id).toBe('c')
       await playback.playPrevious()
       expect(playback.radioStation?.id).toBe('b')
+    })
+
+    it('steps through the group as it is now, not the copy it started from', async () => {
+      // A reload restores a copy of the group; an edit made since (here: "b"
+      // taken out) must be what next walks through.
+      // Its own id: the groups store persists, and the other tests use g1.
+      const restored = { ...group, id: 'g-restored' }
+      const playback = usePlaybackStore()
+      await playback.playRadioGroup(restored)
+      useRadioGroupsStore().groups = [{ ...restored, stationIds: ['a', 'c'] }]
+
+      await playback.playNext()
+
+      expect(playback.radioStation?.id).toBe('c')
     })
 
     it('a group of one stays on its only station in both directions', async () => {

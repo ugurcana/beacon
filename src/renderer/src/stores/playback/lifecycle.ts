@@ -179,7 +179,14 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     engine.onPlaying = () => reassertActionHandlers()
     engine.onExternalPause = () => {
       if (this.isCasting) return
-      getLocalMix().pause()
+      if (this.radioStation) {
+        // The same live-radio rule as pressing pause: a station nothing is
+        // listening to any more should not go on being fetched. See
+        // pauseLocalRadio().
+        this.pauseLocalRadio()
+      } else {
+        getLocalMix().pause()
+      }
       this.isPlaying = false
     }
     engine.onError = (message) => {

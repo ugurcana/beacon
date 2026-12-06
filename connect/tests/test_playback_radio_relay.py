@@ -182,6 +182,21 @@ def test_passes_the_cast_quality_ceiling_to_the_relay(client, default_session):
     assert default_session.radio_relay.max_bitrate_kbps == 96
 
 
+def test_remembers_the_quality_a_station_was_cast_with(client, default_session):
+    """Kept past the relay's own lifetime, because /pause ends it and
+    /resume starts the station again (core/radio_relay.py, and
+    routes/playback.py's _restart_radio_relay()). The relay that held these
+    is gone by then, and restarting without them would hand the speaker a
+    station nobody asked for."""
+    with (
+        patch.object(ChromecastDelivery, "play", new=AsyncMock()),
+        patch("core.session.RadioRelay", FakeRelay),
+    ):
+        _play_url(client, max_lossy_format="mp3", max_lossy_bitrate_kbps=96)
+
+    assert default_session.radio_relay_settings == (96, "mp3")
+
+
 def test_casting_restarts_a_relay_local_playback_started_under_another_ceiling(
     client, default_session
 ):

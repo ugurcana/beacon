@@ -39,6 +39,7 @@ export interface RadioActions {
   stepRadioGroup(delta: 1 | -1): Promise<void>
   leaveRadio(): void
   startLocalRadio(streamUrl: string): void
+  pauseLocalRadio(): void
   reconnectRadio(): void
 }
 
@@ -264,8 +265,10 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
    * at both ends. The only radio path that moves at all — without a group,
    * next and previous still do nothing (see playNext()/playPrevious()). */
   async stepRadioGroup(delta: 1 | -1): Promise<void> {
-    const group = this.radioGroup
-    if (!group) return
+    if (!this.radioGroup) return
+    // The group as it is now, not the copy held here: one restored from a
+    // reload predates any edit made since, on this device or another.
+    const group = useRadioGroupsStore().byId(this.radioGroup.id) ?? this.radioGroup
     const stations = groupStations(group, useLibraryStore().radioStations)
     if (stations.length === 0) return
     const ids = stations.map((station) => station.id)
@@ -347,6 +350,38 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
       // audioEngine.ts's LIVE_HOLD_SECONDS.
       { holdsConnection: true },
     )
+  },
+
+  /** Stops this device's station, rather than leaving it paused.
+   *
+   * Radio is live, so a paused element is not a paused station: a held
+   * connection (relay mode) keeps the backend fetching it and the browser
+   * keeps reading the relay's copy, and a station fetched directly keeps
+   * downloading on its own the whole time. Both are what the station's own
+   * server counts as a listener, which is what pausing is supposed to end
+   * — see the backend's own /pause (routes/playback.py), which ends the
+   * relay for the same reason.
+   *
+   * stop() rather than pause(), so the element's src and its reconnect
+   * ladder really go: a retry left waiting would open the station again a
+   * minute later, with the app showing "paused". What is left is the
+   * station itself, so pressing play reconnects it from the live edge —
+   * see togglePlay()'s radio branch, which is the only way back.
+   */
+  pauseLocalRadio(): void {
+    getAudioEngine().stop()
+    // Both halves of the backend's own view of this device: the title-only
+    // watch in direct mode, and — with no cast device in the picture — the
+    // relay local playback started lazily (see routes/radio.py's
+    // /radio-metadata/stop). Fire-and-forget like every other call there,
+    // so the button never waits on it.
+    stopRadioMetadataWatch()
+    // The title being held and the buffer it was lined up with both
+    // belonged to the connection just dropped.
+    useRadioMetadataStore().cancelPendingTitle()
+    this.bufferedPosition = 0
+    // Nothing is being fetched now, so nothing can be buffering either.
+    this.radioBuffering = false
   },
 
   /** The listener's own "try again" for a station this device stopped

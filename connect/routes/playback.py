@@ -236,6 +236,43 @@ async def retry_radio_via_proxy(session: SessionState, target) -> bool:
     return True
 
 
+async def _restart_radio_relay(session: SessionState) -> None:
+    """Start the station's relay again after /pause ended it.
+
+    Only a relayed station that /pause really did end reaches this: a relay
+    already running is left exactly as it is (a device that paused its own
+    transport — a Sonos auto-pause seconds into a dispatch — keeps its relay
+    for the resume, see SessionState._radio_relay_orphaned()), and a station
+    cast straight to the device never had one to begin with. Local playback
+    starts its own lazily on the player's next GET (routes/stream.py's
+    /stream/radio-local) and never comes through here.
+
+    The quality settings are replayed from the session rather than re-read
+    from a request: /pause tore the relay down with them, and starting the
+    fresh one without them would hand the device a station the listener never
+    asked for.
+
+    A relay that does not reach the station is left to retry on its own
+    (core/radio_relay.py's _run()) rather than falling back to the device:
+    the station was playing before the pause, so this is very likely a
+    moment's trouble, and the relay is the one thing that can sit it out.
+    The device's own URL is what /play-url falls back to, and that is a
+    dispatch that has not happened yet."""
+    st = session.state
+    info = st.radio_info
+    if info is None or not info.get("relayed") or session.radio_relay is not None:
+        return
+    relay = await session.start_radio_relay(
+        info["url"],
+        info.get("content_type") or content_type_from_extension(info["url"]),
+        max_bitrate_kbps=session.radio_relay_settings[0],
+        preferred_format=session.radio_relay_settings[1],
+    )
+    if relay.connected:
+        info["device_content_type"] = relay.device_content_type
+        info["content_type"] = relay.source_content_type
+
+
 def _current_reconnect_args(
     session: SessionState,
 ) -> tuple[str, str, str, str | None, float | None, str, str]:
@@ -983,6 +1020,14 @@ async def play_url(
             "device_content_type": dispatch_content_type,
             "relayed": relayed,
         }
+        if relayed:
+            # Kept past the relay's own lifetime: /pause ends it, and /resume
+            # starting the station again has to come out the same way (see
+            # _restart_radio_relay()).
+            session.radio_relay_settings = (
+                req.max_lossy_bitrate_kbps,
+                relay_format_for_target(req.max_lossy_format, playable_codecs(target)),
+            )
 
         # Keyed on the station's own url, not dispatch_url: when relayed,
         # dispatch_url is always this session's fixed relay endpoint
@@ -1116,6 +1161,19 @@ async def pause_session(session: SessionState, who: str):
         st.clock.pause(elapsed)
         if st.mix is not None:
             st.mix.freeze()
+        if st.radio_info is not None:
+            # Radio is live: a paused station has nothing worth pausing the
+            # stream for. Left running, the relay went on fetching the
+            # station — and the station went on serving it — for as long as
+            # the app sat there, which is what a listener who pressed pause
+            # sees on the station's own server. Ended here rather than left
+            # to the relay's own orphan cleanup (core/radio_relay.py): that
+            # one waits out _ORPHAN_TIMEOUT_SECONDS and then *declines* while
+            # the session is paused, because it cannot tell this pause from
+            # a device that paused itself mid-dispatch. radio_info stays, so
+            # the station is still what the session reports and /resume
+            # knows what to restart (see there).
+            await session.stop_radio_relay()
         logger.info(f"[pause] ⏸ {elapsed:.1f}s into track [{who[:80]}]")
         await session.event_bus.broadcast(build_status_dict(session))
         return {"paused": True}
@@ -1149,6 +1207,11 @@ async def resume_playback(session: SessionState = Depends(require_authenticated_
         logger.info(f"[resume] ▶ Seeking to {st.clock.resume_offset:.1f}s")
 
         if st.active_delivery:
+            # A station /pause ended its relay for has to have one again
+            # before the device is re-dispatched at it — see
+            # _restart_radio_relay(). Before _current_reconnect_args(), which
+            # reads what the relay announced.
+            await _restart_radio_relay(session)
             # Force a fresh /stream connection so FFmpeg applies the seek offset
             # (radio reconnects to its own URL instead — see _current_reconnect_args).
             # Captured once, not called again below for

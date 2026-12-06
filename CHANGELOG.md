@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.8] - 2026-12-06
+
+### Fixed
+
+- Pausing an internet radio station now stops Beacon from streaming it at all, instead of the station going on being fetched in the background. The station stays selected and shown as paused, and pressing play reconnects to it live
+- Next and previous in a radio group follow the group as it is now: after a restart, a station taken out of the group since is no longer stepped to
+
 ## [1.14.7] - 2026-12-05
 
 ### Added
