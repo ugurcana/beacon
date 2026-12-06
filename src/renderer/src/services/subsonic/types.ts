@@ -158,6 +158,18 @@ export interface RawRadioStation {
   homePageUrl?: string
 }
 
+/** getMusicFolders.view — Navidrome's "libraries"/music folders, the thing
+ * `musicFolderId` filters every list request by. `id` is a number there;
+ * every other id in the API is a string, so callers get one too. */
+export interface MusicFolder {
+  id: string
+  name: string
+}
+
+export interface MusicFoldersResponse {
+  musicFolders: { musicFolder?: { id: string | number; name?: string }[] }
+}
+
 export interface AlbumList2Response {
   albumList2: { album?: RawAlbum[] }
 }

@@ -151,6 +151,45 @@ export function clearLibraryFields(keys: string[]): Promise<void> {
   })()
 }
 
+/** Forgets every record whose key starts with `prefix` — how one account's
+ * whole set of per-library records goes at once, without the caller having
+ * to enumerate libraries it may not remember (or may no longer have).
+ *
+ * One cursor over the key range rather than store.getAll(): the song
+ * catalog alone is several megabytes, and only the keys are ever needed. */
+export function clearLibraryFieldsWithPrefix(prefix: string): Promise<void> {
+  return (async () => {
+    const db = await open()
+    if (!db) return
+    const transaction = db.transaction(STORE, 'readwrite')
+    const store = transaction.objectStore(STORE)
+    // Range bound: 'prefix\uffff' sorts after every key that starts with
+    // `prefix` and before anything that would come after it.
+    const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`)
+    const request = store.openKeyCursor(range)
+    // Resolved on the transaction rather than on the cursor: the deletes are
+    // only really gone once it commits, which is the point of waiting at all.
+    await new Promise<void>((resolve) => {
+      transaction.oncomplete = () => resolve()
+      transaction.onabort = () => resolve()
+      transaction.onerror = () => resolve()
+      request.onerror = () => resolve()
+      request.onsuccess = () => {
+        const cursor = request.result
+        if (!cursor) return
+        // Deleting the entry the cursor is on does not move it; continue()
+        // steps to the next key as usual.
+        store.delete(cursor.primaryKey)
+        cursor.continue()
+      }
+    })
+  })().catch((error) => {
+    // Swallowed like every other cache failure: a browser without
+    // IndexedDB simply keeps nothing, and logout must not fail over it.
+    console.error(`[library-cache] Could not clear ${prefix}*:`, error)
+  })
+}
+
 /** Test seam — the open database outlives any one test. */
 export async function _resetLibraryCacheStore(): Promise<void> {
   const db = await open()

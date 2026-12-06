@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   _resetLibraryCacheStore,
   clearLibraryFields,
+  clearLibraryFieldsWithPrefix,
   readLibraryField,
   writeLibraryField,
 } from '../libraryCacheStore'
@@ -144,5 +145,27 @@ describe('libraryCacheStore', () => {
       (value) => value === null,
     )
     expect(await readLibraryField('acc::songs')).toBeNull()
+  })
+
+  it('forgets every per-library record of one account at once', async () => {
+    // Logging out has to take libraries the app is not currently showing
+    // too, so the next account does not read one of them back.
+    writeLibraryField('alice::albums::lib=mf-1', albums(1))
+    writeLibraryField('alice::albums::lib=mf-2', albums(1))
+    writeLibraryField('alice::albums', albums(1))
+    writeLibraryField('alice2::albums::lib=mf-1', albums(1))
+    await eventually(
+      () => readLibraryField<Album>('alice2::albums::lib=mf-1'),
+      (value) => value !== null,
+    )
+
+    await clearLibraryFieldsWithPrefix('alice::')
+
+    expect(await readLibraryField('alice::albums::lib=mf-1')).toBeNull()
+    expect(await readLibraryField('alice::albums::lib=mf-2')).toBeNull()
+    expect(await readLibraryField('alice::albums')).toBeNull()
+    // A prefix, not "alice" as a substring: an account whose tag merely
+    // starts the same way is somebody else's data.
+    expect(await readLibraryField<Album>('alice2::albums::lib=mf-1')).not.toBeNull()
   })
 })

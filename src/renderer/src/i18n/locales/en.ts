@@ -38,6 +38,7 @@ export default {
     forward: 'Forward',
     collapseSidebar: 'Collapse sidebar',
     expandSidebar: 'Expand sidebar',
+    allLibraries: 'All libraries',
   },
   auth: {
     welcomeBack: 'Welcome back',

@@ -11,7 +11,7 @@ import { shuffled } from '@/services/shuffle'
 import { createLock } from '@/services/playback/lock'
 import { dedupeForQueue, keptAfter, shuffledExcept } from '@/services/playback/queueOps'
 import type { RepeatMode } from '@/services/playback/types'
-import { notifyPlexPassRequired, autoplayExhaustedSeedIds } from './shared'
+import { notifyPlexPassRequired, fetchSimilarSongs, autoplayExhaustedSeedIds } from './shared'
 import type { PlaybackContext } from './context'
 import type { QueueMoveTarget } from './state'
 
@@ -141,9 +141,10 @@ async function autoplayFromMediaServer(this: PlaybackContext): Promise<void> {
   if (!seeds.length) return
   try {
     for (const seed of seeds) {
-      const { songs: similar, plexPassRequired } = await useLibraryStore()
-        .client()
-        .getSimilarSongs2(seed.id, autoplayCandidateCount(this.queue.length))
+      const { songs: similar, plexPassRequired } = await fetchSimilarSongs(
+        seed.id,
+        autoplayCandidateCount(this.queue.length),
+      )
       if (plexPassRequired) {
         // Unlike Song/Artist Radio's own one-shot notify-and-move-on
         // (startSongRadio()/startArtistRadio()), Autoplay is a standing

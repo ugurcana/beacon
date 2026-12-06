@@ -41,6 +41,10 @@
 
       <template #append>
         <v-list density="compact" nav>
+          <!-- Which of the server's libraries the places above show: a
+           - setting on all of them, so with the chrome rather than among
+           - them. Absent on a server with a single library. -->
+          <library-switch />
           <!-- Chrome, not a destination - down here with Settings rather
            - than at the top, which belongs to the app's mark. Icon only, no
            - label beside it: a toggle that just opened the rail is
@@ -135,6 +139,7 @@ import QueueDrawer from '@/components/queue/QueueDrawer.vue'
 import CastTakeoverConfirmDialog from '@/components/connect/CastTakeoverConfirmDialog.vue'
 import TopBarSearch from '@/components/TopBarSearch.vue'
 import NavHistoryControls from '@/components/NavHistoryControls.vue'
+import LibrarySwitch from '@/components/LibrarySwitch.vue'
 import { usePlaybackStore } from '@/stores/playback'
 import { useDrawersStore } from '@/stores/drawers'
 import { useAuthStore } from '@/stores/auth'
@@ -159,6 +164,7 @@ export default {
     CastTakeoverConfirmDialog,
     TopBarSearch,
     NavHistoryControls,
+    LibrarySwitch,
   },
   data() {
     return {

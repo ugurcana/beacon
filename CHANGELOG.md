@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [1.14.14] - 2026-12-06
 
+### Added
+
+- A library switch for Navidrome servers with more than one library: show all of them, or just one. Albums, artists, songs, search, favorites and radio follow it; playlists stay as they are. It sits at the bottom of the sidebar, and under More on the phone
+
 ### Fixed
 
 - Desktop app: with gapless and crossfade off, some songs stopped the queue at their very end instead of going on to the next one

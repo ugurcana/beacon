@@ -16,6 +16,7 @@ vi.mock('@/services/library/libraryCacheStore', () => ({
   readLibraryField: vi.fn(async () => null),
   writeLibraryField: vi.fn(),
   clearLibraryFields: vi.fn(),
+  clearLibraryFieldsWithPrefix: vi.fn(),
 }))
 
 /** Whatever the server would say, in the order it would say it. */

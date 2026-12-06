@@ -718,7 +718,10 @@ middle of the window, reachable with Ctrl+K (Cmd+K). The history arrows sit
 to its left in Electron only. The Beacon mark heads the nav rail at the bar's
 height, so the two read as one strip, and the rail's collapse toggle sits at
 the bottom with Settings - chrome, not a destination. Expanded or collapsed
-is remembered per account, across restarts.
+is remembered per account, across restarts. The library switch sits there
+too, above the toggle, on servers with more than one library; it is tinted
+while a single library is picked, so a shorter list never looks like
+missing music. On the phone it is the first row under More.
 
 The phone's top bar is 64px, with the Beacon mark in its own 48px target at
 the left and the search field beside it. In the Android app a long-press on

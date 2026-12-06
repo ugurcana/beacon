@@ -4,9 +4,11 @@ import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import { useAuthStore } from './auth'
 import { SubsonicClient, type PlaylistChanges } from '@/services/subsonic/client'
+import type { MusicFolder } from '@/services/subsonic/types'
 import { accountScopedKey, getAccountKey } from '@/services/accountKey'
 import {
   clearLibraryFields,
+  clearLibraryFieldsWithPrefix,
   LEGACY_CACHE_KEY,
   readLibraryField,
   writeLibraryField,
@@ -29,6 +31,11 @@ import {
   setExactMatching,
   type MatchOptions,
 } from '@/services/textSearch'
+import {
+  loadSelectedLibrary,
+  selectedLibraryId,
+  setSelectedLibrary,
+} from '@/services/libraryFilter'
 
 // Default cap for fetchTopSongsForArtist() below — exported so
 // ArtistDetailView.vue's "Show all" toggle can tell whether an artist
@@ -44,7 +51,12 @@ export const HOME_TOP_SONGS = 20
 // fetchTopSongsForArtist()'s Promise.all) can all end up awaiting this at
 // the same moment; without this they'd each see allSongsLoaded still false
 // and kick off their own redundant parallel fetch of the whole catalog.
+//
+// Also remembers which library that fetch was started for, so switchLibrary()
+// can tell an in-flight answer for the previous selection apart and drop it
+// rather than hand the new library the old one's catalog.
 let fetchAllSongsPromise: Promise<void> | null = null
+let fetchAllSongsLibraryId: string | null = null
 
 // How much of a local search the results page renders per kind. Songs get
 // the larger share because that is the list people scan; albums and artists
@@ -134,10 +146,29 @@ function cacheTtl(field: LibraryCacheField): number {
 }
 
 /** Per-account record key — song and album ids are only unique within one
- * media server, same reasoning as every other account-scoped store. */
+ * media server, same reasoning as every other account-scoped store.
+ *
+ * A selected library is one more axis: its catalog is a different, smaller
+ * set of the same server's ids, and sharing one record would have the two
+ * overwrite each other. Appended only while a library is selected, so the
+ * "all libraries" key stays byte-for-byte what it always was - no cache
+ * migration, and nothing refetched for anyone who never picks one.
+ * Playlists are account-wide and not per library, so their key never
+ * changes. */
 function fieldKey(field: LibraryCacheField): string {
   const account = getAccountKey()
-  return account ? `${account}::${field}` : field
+  const base = account ? `${account}::${field}` : field
+  if (field === 'playlists') return base
+  const library = selectedLibraryId.value
+  return library ? `${base}::lib=${library}` : base
+}
+
+/** The selection a fetch was started under, to compare against the one
+ * live when its answer arrives - a switch in between must not have the
+ * previous library's catalog land in the new one. Null is a real value
+ * (all libraries), so this is not `??`. */
+function currentLibraryId(): string | null {
+  return selectedLibraryId.value
 }
 
 function isFresh(field: LibraryCacheField, fetchedAt: number): boolean {
@@ -214,14 +245,20 @@ async function runLegacyMigration(): Promise<void> {
 
 /** Called from authStore.logout() — a different account's library shouldn't
  * leak into whoever logs in next, same reasoning as clearPersistedPlayback(). */
-export function clearLibraryCache(): Promise<void> {
+export async function clearLibraryCache(): Promise<void> {
+  const account = getAccountKey()
+  // Exact keys first — they also get the pre-login (unscoped) records, which
+  // no prefix can address. Then the prefix, which is what reaches every
+  // library this account has ever selected.
   const cleared = clearLibraryFields(CACHE_FIELDS.map(fieldKey))
+  const prefixed = account ? clearLibraryFieldsWithPrefix(`${account}::`) : Promise.resolve()
   try {
     localStorage.removeItem(accountScopedKey(LEGACY_CACHE_KEY))
   } catch {
     // Nothing to clean up if storage isn't available in the first place.
   }
-  return cleared
+  await cleared
+  await prefixed
 }
 
 /** Song catalogue pages go out one after another, so the size trades how
@@ -365,19 +402,33 @@ async function withRetry<T>(fetcher: () => Promise<T>, attempts = 3, delayMs = 2
  * both state (via `onResult`) and the cache once a refresh actually runs —
  * a no-op visually unless something actually changed since. Falls back to a
  * plain withLoading()-wrapped fetch (drives the caller's usual loading
- * spinner/skeleton) when there's no cache yet. */
+ * spinner/skeleton) when there's no cache yet.
+ *
+ * Read, fetched and written under one captured selection: a library switch
+ * while this is in flight would otherwise put the previous library's list
+ * in the new one's state and cache. `onResult` is therefore skipped for
+ * every answer that lands after the person selected something else. */
 async function cachedFetch<K extends LibraryCacheField>(
   store: { withLoading<R>(fn: () => Promise<R>): Promise<R> },
   field: K,
   fetcher: () => Promise<LibraryCacheTypes[K][]>,
   onResult: (value: LibraryCacheTypes[K][]) => void,
 ): Promise<void> {
+  // Playlists are account-wide: a switch changes nothing about them, so an
+  // answer still on its way stays theirs. Everything else belongs to the
+  // selection that asked for it.
+  const library = field === 'playlists' ? null : currentLibraryId()
+  const stale = (): boolean => field !== 'playlists' && library !== currentLibraryId()
   const cached = await readCacheField(field)
+  // The key was built when readCacheField() was called, so a switch during
+  // that read means this is the previous library's record.
+  if (stale()) return
   if (cached) {
     onResult(cached.items)
     if (isFresh(field, cached.fetchedAt)) return
     withRetry(fetcher)
       .then((fresh) => {
+        if (stale()) return
         onResult(fresh)
         saveLibraryCacheField(field, fresh)
       })
@@ -388,12 +439,16 @@ async function cachedFetch<K extends LibraryCacheField>(
   }
   await store.withLoading(async () => {
     const fresh = await fetcher()
+    if (stale()) return
     onResult(fresh)
     await saveLibraryCacheField(field, fresh)
   })
 }
 
 interface LibraryState {
+  /** The media server's libraries, for the library switch - empty until
+   * fetchMusicFolders() has run, and on servers without the concept. */
+  musicFolders: MusicFolder[]
   artists: Artist[]
   albums: Album[]
   allSongs: Song[]
@@ -481,6 +536,7 @@ const favoriteChains = new Map<string, Promise<void>>()
 
 export const useLibraryStore = defineStore('library', {
   state: (): LibraryState => ({
+    musicFolders: [],
     artists: [],
     albums: [],
     allSongs: [],
@@ -640,7 +696,13 @@ export const useLibraryStore = defineStore('library', {
      * read, it is emptied after all so that the next visit tries again
      * rather than the old one standing until a restart. */
     async reloadAfterScan(): Promise<void> {
+      // Captured before the first await: a switch mid-reload belongs to the
+      // new selection, and this one's pages must not fill it in. The
+      // catalogue/album/artist lists it is about to refetch are the selected
+      // library's own.
+      const library = currentLibraryId()
       await clearLibraryCache()
+      if (library !== currentLibraryId()) return
       this.albumCache = {}
       this.artistCache = {}
       const client = this.client()
@@ -654,10 +716,12 @@ export const useLibraryStore = defineStore('library', {
         if (!loaded) return
         try {
           const fresh = await withRetry(fetcher)
+          if (library !== currentLibraryId()) return
           apply(fresh)
           await saveLibraryCacheField(field, fresh)
         } catch (error) {
           console.error(`[library] Reloading ${field} after a scan failed:`, error)
+          if (library !== currentLibraryId()) return
           apply([])
         }
       }
@@ -805,6 +869,67 @@ export const useLibraryStore = defineStore('library', {
       this.$reset()
     },
 
+    /** Loads the server's libraries for the library switch. A selection
+     * whose library is gone from the server (deleted, or no longer shared
+     * with this user) falls back to all libraries, rather than leaving the
+     * app filtered by a library nobody can pick or unpick any more. */
+    async fetchMusicFolders(): Promise<void> {
+      const folders = await this.client().getMusicFolders()
+      this.musicFolders = folders
+      const selected = selectedLibraryId.value
+      if (selected && folders.length > 0 && !folders.some((folder) => folder.id === selected)) {
+        await this.switchLibrary(null)
+      }
+    },
+
+    /** Takes up the selection stored for the account that just became
+     * known (accountScopedStores.ts). The setting is only readable once the
+     * account is, so whatever loaded before then was loaded for "all
+     * libraries"; anything already on screen is reloaded for the stored
+     * selection rather than left showing the other libraries too. */
+    applyStoredLibrary(): void {
+      const stored = loadSelectedLibrary()
+      if (stored === selectedLibraryId.value) return
+      const loaded = this.albums.length > 0 || this.artists.length > 0 || this.allSongs.length > 0
+      if (loaded) void this.switchLibrary(stored)
+      else selectedLibraryId.value = stored
+    },
+
+    /** Shows exactly one of the media server's libraries, or all of them
+     * with null - the only route through which the selection ever changes.
+     *
+     * What is emptied here is everything the selection decides the contents
+     * of: the catalog, the album and artist lists, favorites, genres (which
+     * are derived from allSongs) and the last search. Playlists, radio
+     * stations and playback are account-wide and deliberately left alone -
+     * a playlist holding a song from the other library is still that
+     * playlist, and the queue keeps playing.
+     *
+     * The three refetches go through the normal cache path first, so a
+     * library that was already visited comes back instantly while its
+     * background refresh runs behind it. */
+    async switchLibrary(id: string | null): Promise<void> {
+      if (id === selectedLibraryId.value) return
+      setSelectedLibrary(id)
+      // A song-catalog fetch already on its way was started for the previous
+      // selection; it guards its own result into a no-op when it lands. It
+      // also stops being a dedupe target, so the next reader starts a fetch
+      // for this selection instead of being handed the dead one.
+      fetchAllSongsPromise = null
+      fetchAllSongsLibraryId = null
+      this.albums = []
+      this.artists = []
+      this.allSongs = []
+      this.allSongsLoaded = false
+      this.starred = { artists: [], albums: [], songs: [] }
+      this.searchResults = { artists: [], albums: [], songs: [] }
+      // Per-item records are the previous library's too, and a song id from
+      // it cannot be looked up in this one.
+      this.albumCache = {}
+      this.artistCache = {}
+      await Promise.all([this.fetchAlbums(), this.fetchArtists(), this.fetchStarred()])
+    },
+
     /** Own request, own cache field — same stale-while-revalidate pattern as
      * fetchArtists()/fetchPlaylists(), fetching the whole catalog page by
      * page via getAlbumList2 (see fetchAlbumPages()). Deliberately NOT
@@ -817,12 +942,18 @@ export const useLibraryStore = defineStore('library', {
     async fetchAlbums(force = false): Promise<void> {
       if (!force && this.albums.length > 0) return
       const ALBUM_PAGE_SIZE = albumPageSize()
+      // Captured up front: a switchLibrary() landing mid-fetch must not have
+      // the previous library's albums replace (or be cached as) the new
+      // one's.
+      const library = currentLibraryId()
       if (force) {
         await this.withLoading(async () => {
           this.albums = []
           await fetchAlbumPages(this.client(), ALBUM_PAGE_SIZE, (page) => {
+            if (library !== currentLibraryId()) return
             this.albums = this.albums.concat(page)
           })
+          if (library !== currentLibraryId()) return
           await saveLibraryCacheField('albums', this.albums)
         })
         return
@@ -849,12 +980,17 @@ export const useLibraryStore = defineStore('library', {
       this.error = null
       try {
         const fresh = await fetchAlbumPages(this.client(), ALBUM_PAGE_SIZE, (page) => {
-          this.albums = firstPageSeen ? this.albums.concat(page) : page
-          if (!firstPageSeen) {
+          const first = !firstPageSeen
+          // The flag tracks arrival, not acceptance: a switch now means these
+          // pages are dropped, and the skeleton still has to come down.
+          if (first) {
             firstPageSeen = true
             this.loadingCount--
           }
+          if (library !== currentLibraryId()) return
+          this.albums = first ? page : this.albums.concat(page)
         })
+        if (library !== currentLibraryId()) return
         await saveLibraryCacheField('albums', fresh)
       } catch (error) {
         if (!firstPageSeen) {
@@ -885,9 +1021,14 @@ export const useLibraryStore = defineStore('library', {
 
     async fetchArtists(force = false): Promise<void> {
       if (!force && this.artists.length > 0) return
+      // Same guard as fetchAlbums(): a stale answer for the previous
+      // selection must not land in this one.
+      const library = currentLibraryId()
       if (force) {
         await this.withLoading(async () => {
-          this.artists = await this.client().getArtists()
+          const artists = await this.client().getArtists()
+          if (library !== currentLibraryId()) return
+          this.artists = artists
           await saveLibraryCacheField('artists', this.artists)
         })
         return
@@ -1044,25 +1185,43 @@ export const useLibraryStore = defineStore('library', {
       if (this.allSongsLoaded) return
       // Dedupe concurrent callers (see fetchAllSongsPromise's comment) —
       // they all await the same in-flight fetch instead of each starting
-      // their own.
-      if (fetchAllSongsPromise) return fetchAllSongsPromise
-      fetchAllSongsPromise = this.fetchAllSongsNow().finally(() => {
-        fetchAllSongsPromise = null
+      // their own. The library it was started for is remembered with it:
+      // an answer for the previous selection is not this one's to hand out.
+      if (fetchAllSongsPromise && fetchAllSongsLibraryId === currentLibraryId()) {
+        return fetchAllSongsPromise
+      }
+      const library = currentLibraryId()
+      const started: Promise<void> = this.fetchAllSongsNow(library).finally(() => {
+        // Only forget itself: a newer fetch for the selection that replaced
+        // this one owns the module state by now.
+        if (fetchAllSongsPromise === started) {
+          fetchAllSongsPromise = null
+          fetchAllSongsLibraryId = null
+        }
       })
-      return fetchAllSongsPromise
+      fetchAllSongsLibraryId = library
+      fetchAllSongsPromise = started
+      return started
     },
 
-    async fetchAllSongsNow(): Promise<void> {
+    /** `library` is the selection fetchAllSongs() dedupe captures at start;
+     * every assignment and cache write below is dropped where it no longer
+     * matches, so a switch mid-fetch cannot fill the new library with the
+     * old one's songs. */
+    async fetchAllSongsNow(library = currentLibraryId()): Promise<void> {
       const PAGE_SIZE = songPageSize()
       const client = this.client()
+      const stale = (): boolean => library !== currentLibraryId()
 
       const cached = await readCacheField('songs')
+      if (stale()) return
       if (cached) {
         this.allSongs = cached.items
         this.allSongsLoaded = true
         if (isFresh('songs', cached.fetchedAt)) return
         withRetry(() => fetchSongPages(client, PAGE_SIZE))
           .then((fresh) => {
+            if (stale()) return
             this.allSongs = fresh
             saveLibraryCacheField('songs', fresh)
           })
@@ -1073,9 +1232,12 @@ export const useLibraryStore = defineStore('library', {
       }
 
       const first = await this.withLoading(() => client.search3('', PAGE_SIZE, 0, 0, 0))
+      if (stale()) return
       this.allSongs = first.songs
       if (first.songs.length < PAGE_SIZE) {
         this.allSongsLoaded = true
+        // Still under the selection checked above: fieldKey() is read
+        // synchronously, before the write awaits anything.
         await saveLibraryCacheField('songs', this.allSongs)
         return
       }
@@ -1083,11 +1245,16 @@ export const useLibraryStore = defineStore('library', {
         let offset = PAGE_SIZE
         while (true) {
           const page = await client.search3('', PAGE_SIZE, 0, 0, offset)
+          // Before the append: switchLibrary() has already replaced
+          // allSongs, so pushing here would fill the *new* library with the
+          // previous one's tracks.
+          if (stale()) return
           if (page.songs.length === 0) break
           this.allSongs.push(...page.songs)
           if (page.songs.length < PAGE_SIZE) break
           offset += PAGE_SIZE
         }
+        if (stale()) return
         this.allSongsLoaded = true
         await saveLibraryCacheField('songs', this.allSongs)
       } catch (error) {
@@ -1111,17 +1278,23 @@ export const useLibraryStore = defineStore('library', {
     async refreshLibrary(): Promise<void> {
       const client = this.client()
       const PAGE_SIZE = songPageSize()
+      // Same guard as fetchAllSongsNow(): this pages through the catalog for
+      // however long it takes, and a switch meanwhile is a different
+      // library's catalog.
+      const library = currentLibraryId()
       this.songScanProgress = { loaded: 0, total: null }
       try {
         const fresh = await fetchSongPages(client, PAGE_SIZE, (progress) => {
           this.songScanProgress = progress
         })
+        if (library !== currentLibraryId()) return
         this.allSongs = fresh
         this.allSongsLoaded = true
         await saveLibraryCacheField('songs', fresh)
       } finally {
         this.songScanProgress = null
       }
+      if (library !== currentLibraryId()) return
       await Promise.all([this.fetchAlbums(true), this.fetchArtists(true)])
     },
 

@@ -17,10 +17,11 @@
       />
     </v-list>
 
-    <!-- Only pages here, plus the one action that switches screens: the
-       - equalizer, a dialog about what is playing, is in Now Playing's
-       - toolbar. -->
+    <!-- Only pages here, plus the library switch and the one action that
+       - switches screens: the equalizer, a dialog about what is playing, is
+       - in Now Playing's toolbar. -->
     <v-list class="mobile-more__list" bg-color="transparent">
+      <library-switch row />
       <v-list-item
         prepend-icon="mdi-party-popper"
         :base-color="partyStore.enabled ? 'primary' : undefined"
@@ -91,6 +92,7 @@
 // external sources sit together here as the music from outside the library
 // (radio has its own tab as well), and the app bar is left to the current
 // view's own actions.
+import LibrarySwitch from '@/components/LibrarySwitch.vue'
 import { canControlDesktop } from '@/services/platform'
 import { useAuthStore } from '@/stores/auth'
 import { useExternalSourceStore } from '@/stores/externalSource'
@@ -99,6 +101,7 @@ import { useUpdateStore } from '@/stores/update'
 
 export default {
   name: 'MobileMoreView',
+  components: { LibrarySwitch },
   computed: {
     authStore() {
       return useAuthStore()
