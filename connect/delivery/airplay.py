@@ -63,9 +63,10 @@ def _is_device_failure(error: BaseException) -> bool:
 
 
 def _media_server_client(timeout: float) -> httpx.AsyncClient:
-    """For the cover, which comes straight from the media server and so
-    needs its client certificate (core/client_cert.py). The audio does not:
-    that is connect's own /stream, or a station."""
+    """For the cover. A track's cover is connect's own /device-art link now
+    (core/device_art.py), but a URL from anywhere else may still reach the
+    media server, which needs its client certificate (core/client_cert.py).
+    The audio does not: that is connect's own /stream, or a station."""
     return httpx.AsyncClient(
         follow_redirects=True, timeout=timeout, verify=client_cert.ssl_context()
     )
