@@ -9,8 +9,9 @@
 # Mirrors CI (.github/workflows/test-*.yml): Node 24 with pnpm through
 # corepack, uv with the Python connect/.python-version names, ffmpeg from
 # the distribution as the backend suite expects, and Chromium for the
-# browser layout tests.
-FROM node:24-bookworm
+# browser layout tests. Debian 13 rather than 12 for ffmpeg 7: 5.1's FLAC
+# HLS output fails five of the streaming tests CI passes.
+FROM node:24-trixie
 
 # qemu-user runs oxlint on hosts whose CPU lacks AVX2 - see entrypoint.sh.
 RUN apt-get update \
