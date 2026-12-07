@@ -1,0 +1,39 @@
+name: Publish Fork (Manual)
+
+# What a fork release needs in one dispatch: the Windows installer, the
+# Android APK and the Docker image. Dispatching publish-windows.yml and
+# publish-android.yml separately runs _ensure-release.yml twice at the same
+# moment, and both runs can see "no release yet" and each create a draft.
+# Here it runs once, and both builds wait for it.
+
+on: workflow_dispatch
+
+jobs:
+    ensure-release:
+        permissions:
+            contents: write
+        uses: ./.github/workflows/_ensure-release.yml
+
+    publish-windows:
+        needs: ensure-release
+        permissions:
+            contents: write
+        uses: ./.github/workflows/_publish-electron.yml
+        with:
+            matrix: |
+                [
+                  {"os": "windows-latest", "script": "publish:win"}
+                ]
+
+    publish-android:
+        needs: ensure-release
+        permissions:
+            contents: write
+        uses: ./.github/workflows/_publish-android.yml
+        secrets: inherit
+
+    publish-docker:
+        permissions:
+            contents: read
+            packages: write
+        uses: ./.github/workflows/_publish-docker.yml

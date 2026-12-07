@@ -4,7 +4,7 @@ name: (internal) Ensure release draft exists
 # by every "Publish *" workflow that needs a GitHub release draft to exist
 # before any platform build starts (publish.yml, publish-electron-
 # all-platforms.yml, publish-linux.yml, publish-macos.yml,
-# publish-windows.yml).
+# publish-windows.yml, publish-android.yml, publish-fork.yml).
 #
 # electron-builder's GitHub publisher (releaseType: draft, see
 # electron-builder.yml) looks up the release for the current version's tag

@@ -1,0 +1,86 @@
+name: (internal) Publish Android
+
+# Reusable workflow, not meant to be dispatched directly - builds the signed
+# APK and attaches it to the version's release draft, which the caller must
+# have created first (_ensure-release.yml). Called by publish-android.yml and
+# publish-fork.yml. The signing keys are repository secrets, so callers pass
+# `secrets: inherit`.
+
+on:
+    workflow_call:
+
+jobs:
+    publish-android:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        env:
+            ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/android/release.keystore
+            ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+            ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+            ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+            ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        steps:
+            - name: Checkout git repo
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            # A missing secret would otherwise produce an unsigned APK that
+            # looks like a successful release.
+            - name: Check the signing secrets
+              shell: bash
+              run: |
+                  missing=0
+                  for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+                      if [ -z "${!name}" ]; then
+                          echo "::error::Repository secret $name is not set."
+                          missing=1
+                      fi
+                  done
+                  exit "$missing"
+
+            - name: Write the signing keystore
+              shell: bash
+              run: printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+
+            - name: Set up JDK
+              uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+              with:
+                  distribution: temurin
+                  java-version: "21"
+
+            - name: Set up the Android SDK
+              uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+              with:
+                  packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+
+            - name: Read version
+              id: version
+              shell: bash
+              run: echo "value=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
+
+            # testReleaseUnitTest, not only the debug variant: a release-only
+            # R8/resource change is exactly what a release build can break.
+            - name: Build, test and lint the release APK
+              working-directory: android
+              run: ./gradlew --no-daemon assembleRelease testReleaseUnitTest lint
+
+            - name: Name the APK
+              shell: bash
+              env:
+                  VERSION: ${{ steps.version.outputs.value }}
+              run: cp android/app/build/outputs/apk/release/app-release.apk "Beacon-$VERSION-android.apk"
+
+            # Same draft release as the desktop builds (see _ensure-release.yml).
+            - name: Upload to the release
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  VERSION: ${{ steps.version.outputs.value }}
+              run: |
+                  gh release upload "v$VERSION" "Beacon-$VERSION-android.apk" \
+                      --repo "${{ github.repository }}" --clobber
+
+            - name: Remove the signing keystore
+              if: always()
+              shell: bash
+              run: rm -f "$ANDROID_KEYSTORE_PATH"
