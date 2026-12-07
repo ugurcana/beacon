@@ -55,7 +55,9 @@ jobs:
                 include:
                     - { os: ubuntu-latest, name: linux-x64, exe: ffmpeg }
                     - { os: ubuntu-24.04-arm, name: linux-arm64, exe: ffmpeg }
-                    - { os: macos-26, name: macos-arm64, exe: ffmpeg }
+                    # No macOS leg on this fork: it ships no macOS build, and
+                    # GitHub's macOS runners are often unavailable long enough
+                    # for the job to be cancelled, failing the whole run.
                     - { os: windows-latest, name: windows-x64, exe: ffmpeg.exe }
 
         steps:

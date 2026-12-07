@@ -16,6 +16,9 @@ export interface PlaybackEngine {
   onBufferedChange: ((end: number) => void) | null
   onReconnectStateChange: ((reconnecting: boolean) => void) | null
   onConnectionLost: (() => void) | null
+  /** What should be playing cannot be: broken, missing or in an unknown
+   * format. The playback store skips to the next song on it. */
+  onUnplayable: (() => void) | null
   onSilence: ((seconds: number) => void) | null
   onPlaying: (() => void) | null
   onExternalPause: (() => void) | null

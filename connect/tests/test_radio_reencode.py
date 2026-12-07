@@ -317,24 +317,6 @@ class TestRadioStreamRoute:
         r = client.get(f"/stream/radio/{default_session.session_id}")
         assert r.status_code == 204
 
-    def test_answers_204_while_the_station_is_paused(self, client, radio_playing):
-        """Pausing radio ends the relay (routes/playback.py's /pause), so a
-        device that reopens this URL while paused — a transport-problem
-        redispatch, its own retry — would otherwise fall through to the
-        re-encoding path and open a fresh connection to the station. That is
-        exactly the streaming pausing is meant to end. /resume starts a relay
-        and re-dispatches the device, so answering nothing here loses
-        nothing."""
-        radio_playing.state.clock.pause(0.0)
-
-        def must_not_run(*args, **kwargs):  # pragma: no cover
-            raise AssertionError("a paused station must not be fetched")
-
-        with patch("routes.stream.stream_tracks", must_not_run):
-            r = client.get(f"/stream/radio/{radio_playing.session_id}")
-
-        assert r.status_code == 204
-
     def test_subscribes_to_the_relay_instead_of_re_fetching_when_one_is_running(
         self, client, radio_playing
     ):

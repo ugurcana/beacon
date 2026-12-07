@@ -11,7 +11,6 @@ import NavHistoryControls from '@/components/NavHistoryControls.vue'
 import { useAuthStore } from '@/stores/auth'
 import { saveSidebarCollapsed } from '@/services/sidebarSetting'
 import DefaultLayout from '../DefaultLayout.vue'
-import { useAuthStore } from '@/stores/auth'
 
 const vuetify = createVuetify({ components, directives })
 

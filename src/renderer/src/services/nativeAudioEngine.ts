@@ -60,6 +60,10 @@ export class NativeAudioEngine implements PlaybackEngine {
   onBufferedChange: ((end: number) => void) | null = null
   onReconnectStateChange: ((reconnecting: boolean) => void) | null = null
   onConnectionLost: (() => void) | null = null
+  /** Never fires on Android yet: the app's error event does not say whether
+   * the file is broken or the connection dropped, and only the first should
+   * skip a song. Until it does, an error stops playback as before. */
+  onUnplayable: (() => void) | null = null
   /** Never fires on Android: the native player does its own reconnecting,
    * and the silence report belongs to connect's relay on the web engine. */
   onSilence: ((seconds: number) => void) | null = null
