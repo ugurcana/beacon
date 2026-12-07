@@ -1,5 +1,8 @@
 # Beacon - repository guide
 
+> **This is the `ugurcana/beacon` fork.** Read `FORK.md` first: the branches,
+> catching up with upstream, and what must stay the fork's own through a merge.
+
 A self-hosted music client: an Electron desktop app (and a Docker/web build
 of the same frontend) for Navidrome/Subsonic, Jellyfin and Plex, with casting
 to Sonos, AirPlay, Chromecast and DLNA. The user-facing description lives in
