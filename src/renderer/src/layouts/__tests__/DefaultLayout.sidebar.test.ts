@@ -8,6 +8,8 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { VNavigationDrawer } from 'vuetify/components'
 import NavHistoryControls from '@/components/NavHistoryControls.vue'
+import { useAuthStore } from '@/stores/auth'
+import { saveSidebarCollapsed } from '@/services/sidebarSetting'
 import DefaultLayout from '../DefaultLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -78,27 +80,18 @@ describe('DefaultLayout sidebar', () => {
     expect(rail(second).props('rail')).toBe(false)
   })
 
-  // App.vue shows this layout before the router guard has restored the
-  // session, so the first read happens with no account at all. The saved
-  // choice still has to win once the account is known.
-  it('picks up the saved choice once the signed-in account is known', async () => {
-    const auth = useAuthStore()
-    Object.assign(auth, {
-      serverType: 'subsonic',
-      serverUrl: 'https://music.example',
-      username: 'me',
-    })
-    const first = await mountLayout()
-    await first.get('.beacon-rail__toggle').trigger('click')
-    first.unmount()
+  it('takes the saved choice once the login is restored, after it is already on screen', async () => {
+    const account = { serverUrl: 'https://music.example', username: 'me' }
+    useAuthStore().$patch(account)
+    saveSidebarCollapsed(false)
+    setActivePinia(createPinia())
 
-    Object.assign(auth, { serverUrl: '', username: '' })
-    const second = await mountLayout()
-    expect(rail(second).props('rail')).toBe(true)
+    const wrapper = await mountLayout()
+    expect(rail(wrapper).props('rail')).toBe(true)
+    useAuthStore().$patch(account)
+    await wrapper.vm.$nextTick()
 
-    Object.assign(auth, { serverUrl: 'https://music.example', username: 'me' })
-    await second.vm.$nextTick()
-    expect(rail(second).props('rail')).toBe(false)
+    expect(rail(wrapper).props('rail')).toBe(false)
   })
 
   it('is no wider than its longest label needs', async () => {

@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- A song that cannot be played no longer stops the queue: Beacon says so and goes on to the next one, and stops only after three in a row
 - Switching "Play radio straight from the station" off while a station was playing left a second connection to the station open until Beacon was restarted
 
 ## [1.15.0] - 2026-12-06
