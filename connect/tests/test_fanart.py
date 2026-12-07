@@ -21,6 +21,9 @@ def _clear_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(fanart, "_CACHE_PATH", str(tmp_path / "fanart_cache.json"))
     monkeypatch.setattr(fanart, "_IMAGE_DIR", str(tmp_path / "fanart_images"))
     monkeypatch.setattr(fanart, "_PREFETCH_GAP", 0)
+    # A stand-in, so the suite does not depend on whether a real project key
+    # is filled in; the tests about a missing one set it empty themselves.
+    monkeypatch.setattr(fanart, "_PROJECT_KEY", "beacon-project")
     api_keys._cache.clear()
     fanart._cache.clear()
     yield
@@ -152,6 +155,13 @@ async def test_omits_the_client_key_when_no_project_key_is_set(key, monkeypatch)
     with _with_mbid(), _with_get(_response(200, payload)) as get:
         await fanart.get_artist_art("Cher")
     assert get.await_args.kwargs["params"] == {"api_key": "fanart-key"}
+
+
+async def test_asks_nothing_without_either_key(monkeypatch):
+    monkeypatch.setattr(fanart, "_PROJECT_KEY", "")
+    with _with_mbid(), _with_get(_response(200, {})) as get, _deezer_photo(None):
+        assert await fanart.get_artist_art("Cher") is None
+    get.assert_not_awaited()
 
 
 async def test_caches_a_result(key):

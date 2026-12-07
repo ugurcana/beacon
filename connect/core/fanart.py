@@ -58,14 +58,15 @@ _BASE_URL = "https://webservice.fanart.tv/v3/music/{mbid}"
 _TIMEOUT = 15.0
 _client = httpx.AsyncClient(timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT})
 
-# Beacon's own Fanart.tv project ("client") key, sent as `client_key`
+# This fork's own Fanart.tv project ("client") key, sent as `client_key`
 # alongside the installation's personal `api_key` - Fanart.tv's terms require
 # a publicly available program to identify itself this way. Public by
 # design, not a secret: it names the app, not a person, and every Fanart.tv
 # client ships it (there is no way to send it from the app and keep it
 # hidden). It does work on its own, so if it ever gets abused, rotate it in
-# Fanart.tv's dashboard and update this constant.
-_PROJECT_KEY = "eb67b9a1286ff6d2f5598f3b2c63889c"
+# Fanart.tv's dashboard and update this constant. Not upstream Beacon's key:
+# that one names upstream, and its maintainer asked for forks to use their own.
+_PROJECT_KEY = "63a40b1d502a9d7cd3dd2d983600e2bc"
 
 _DATA_DIR = data_dir()
 _CACHE_PATH = os.path.join(_DATA_DIR, "fanart_cache.json")
@@ -369,6 +370,8 @@ async def _fanart_art(name: str) -> dict | None:
         return _answer(mbid, entry.get("art"))
 
     personal = api_keys.get("fanart")
+    if not (personal or _PROJECT_KEY):
+        return None
     try:
         # The personal key is the API key when there is one (Fanart.tv's own
         # documented arrangement, and what gets the fresher cache); without
