@@ -1,0 +1,12 @@
+#!/bin/sh
+# Upstream's pre-push hook (.husky/pre-push: type-check and the test suites
+# for what the push changes), run in the development container - see
+# pre-commit. Then a lint of the whole repo, which nothing else runs: CI
+# does not lint, and lint-staged only sees staged files under src/ (it
+# missed an oxlint error in connect/static/). Without --fix, so a push
+# never rewrites files.
+exec "$(dirname "$0")/../scripts/dev.sh" sh -ec '
+  sh -e .husky/pre-push
+  . .husky/lib.sh
+  run "lint" "pnpm exec oxlint . && pnpm exec eslint . --cache" "pnpm lint"
+'

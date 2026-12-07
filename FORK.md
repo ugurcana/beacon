@@ -64,6 +64,27 @@ lives in four files, which `scripts/release-notes.sh` checks: `package.json`,
 `connect/pyproject.toml`, the `beacon-connect` entry in `connect/uv.lock`,
 and `CONNECT_VERSION` in `connect/lyrics/shared.py`.
 
+## The development container
+
+Nothing for the checks is installed on the development host: no Node, pnpm,
+uv or Python. Everything runs in a container that `scripts/dev.sh` builds
+from `.devcontainer/`, and only Docker is needed:
+
+```bash
+scripts/dev.sh pnpm lint                      # any command, in the checkout
+scripts/dev.sh                                # a shell
+git config core.hooksPath .githooks           # once per clone: hooks through it
+```
+
+`node_modules`, `connect/.venv` and every cache are Docker volumes, not
+files in the checkout, and the container works as the host's user, so
+nothing it writes belongs to root. `.githooks/` runs upstream's
+`.husky/pre-commit` and `pre-push` in it unchanged. On a push it then
+lints the whole repo, because nothing else does: CI does not lint, and
+lint-staged only sees staged files under `src/`. On a CPU without AVX2,
+whose oxlint binary dies with "Illegal instruction", the container runs it
+under QEMU (`.devcontainer/entrypoint.sh`).
+
 ## Checks
 
 The same as CLAUDE.md's, and all of them before a pull request:

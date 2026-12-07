@@ -1,0 +1,6 @@
+#!/bin/sh
+# Upstream's pre-commit hook (.husky/pre-commit: lint-staged, the src/
+# format check, ruff), run in the development container so the host needs
+# no Node, pnpm or uv. Active once `git config core.hooksPath .githooks` -
+# see FORK.md.
+exec "$(dirname "$0")/../scripts/dev.sh" sh -e .husky/pre-commit
