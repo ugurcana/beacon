@@ -94,8 +94,12 @@ jobs:
                                   gh api -X DELETE "repos/$REPO/releases/assets/$asset"
                               done
                           fi
+                          # tag_name again too: a draft's tag does not exist yet,
+                          # and GitHub drops it from a draft PATCHed without
+                          # one ("untagged-..."), so no build finds the draft.
                           gh api -X PATCH "repos/$REPO/releases/$(jq '.[0].id' <<< "$releases")" \
-                              -f target_commitish="$GITHUB_SHA" -f name="$VERSION" -F body=@notes.md > /dev/null
+                              -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="$VERSION" \
+                              -F body=@notes.md > /dev/null
                           echo "Updated the $TAG draft, now on ${GITHUB_SHA:0:7}" >> "$GITHUB_STEP_SUMMARY"
                           ;;
                       *)
