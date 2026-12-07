@@ -53,6 +53,7 @@ from routes.cast_permissions import router as cast_permissions_router
 from routes.coverart import router as coverart_router
 from routes.debug import router as debug_router
 from routes.deezer import router as deezer_router
+from routes.device_art import router as device_art_router
 from routes.device_link import add_public_api_cors
 from routes.device_link import keys_router as device_keys_router
 from routes.device_link import router as device_link_router
@@ -513,6 +514,7 @@ async def _login_failed(request: Request, exc: LoginFailed):
 
 
 app.include_router(stream_router)
+app.include_router(device_art_router)
 # After stream_router, which owns /stream/{session_id} — a different
 # segment count, so the two never compete, but keeping them adjacent
 # makes that obvious rather than something to re-derive.

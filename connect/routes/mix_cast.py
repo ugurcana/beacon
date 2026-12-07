@@ -43,6 +43,7 @@ from pydantic import BaseModel
 
 from core import deezer, preview, replay_gain
 from core.cast_position import start_position_sync
+from core.device_art import device_art_url
 from core.equalizer import Band
 from core.local_mixes import SongEntry
 from core.mix_engine import MixEngine, MixItem, song_label
@@ -343,7 +344,7 @@ def dispatch_args(
         stream_url(session.session_id, fmt.content_type),
         track.title,
         track.artist,
-        session.media.get_cover_art_url(track.cover_art_id, internal=True),
+        device_art_url(session.media, track.cover_art_id),
         None,
         track.album,
         fmt.content_type,

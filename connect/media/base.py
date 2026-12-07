@@ -143,11 +143,11 @@ class MediaClient(Protocol):
     def get_cover_art_url(
         self, cover_art_id: str, internal: bool = False, size: int = 300
     ) -> str | None:
-        """`internal=True` returns a URL reachable by LAN cast devices
-        (Sonos/Chromecast/AirPlay/DLNA) fetching it directly — the default
-        (False) is for the browser's own display, which may not be able to
-        reach the same address (see routes/playback.py's device-facing call
-        vs core/session.py's SSE-facing one). `size` is honored by Subsonic
+        """`internal=True` returns the address connect itself reaches the
+        media server at - the default (False) is for the browser's own
+        display, which may not be able to reach the same address. A cast
+        device gets neither: it may reach no address of the media server's
+        at all, so it is handed a link to Beacon (core/device_art.py). `size` is honored by Subsonic
         and Jellyfin; PlexClient accepts and ignores it, always returning
         its one fixed thumbnail size — its browser-facing single-cover path
         never plumbed a size through either (see media/plex_bridge.py's

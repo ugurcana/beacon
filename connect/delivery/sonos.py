@@ -255,6 +255,8 @@ class SonosDelivery(BaseDelivery):
         device = await asyncio.to_thread(self._get_device)
         self.stream_peer = device.ip_address
         stream_url = for_device(stream_url, self.stream_peer)
+        if album_art_url:
+            album_art_url = for_device(album_art_url, self.stream_peer)
         await self._subscribe_to_events(device)
 
         # Leave any existing group so we play on this specific device

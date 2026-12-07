@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A Chromecast, Sonos or DLNA speaker now shows the album cover when the music server is one it cannot reach itself, such as one behind a VPN or known only by a name your own network does not resolve. The cover comes from Beacon now, like the music does
+
 ## [1.15.1] - 2026-12-07
 
 ### Changed

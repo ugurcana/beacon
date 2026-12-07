@@ -15,6 +15,7 @@ from fastapi.responses import Response, StreamingResponse
 from core import equalizer, replay_gain
 from core.auth import require_token
 from core.cast_position import POSITION_RESYNC_INTERVAL, start_position_sync
+from core.device_art import device_art_url
 from core.icy_metadata import (
     DEVICE_METAINT,
     IcyMuxer,
@@ -99,9 +100,8 @@ async def _dispatch_queued_track(session: SessionState, target, track) -> bool:
     st.clock.start(0.0)
     st.track_ended = False
 
-    # internal=True: fetched directly by the cast device, not the browser —
-    # see MediaClient.get_cover_art_url's docstring.
-    album_art_url = session.media.get_cover_art_url(track.cover_art_id, internal=True)
+    # Fetched by the cast device itself, through Beacon (core/device_art.py).
+    album_art_url = device_art_url(session.media, track.cover_art_id)
     try:
         await target.play(
             url,

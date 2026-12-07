@@ -20,6 +20,10 @@ DEFAULT = "10.0.1.5"
 LEG = "10.0.2.5"
 SPEAKER = "10.0.2.20"
 BEHIND_THE_ROUTER = "10.0.3.7"
+# A cover, as core/device_art.py hands it out: on Beacon's own address, so it
+# moves into the device's network along with the stream.
+ART = f"http://{DEFAULT}:{PORT}/device-art/abc"
+ART_ON_LEG = f"http://{LEG}:{PORT}/device-art/abc"
 
 
 @pytest.fixture
@@ -135,11 +139,14 @@ async def test_a_sonos_fetches_its_stream_and_sends_its_events_on_its_own_networ
     monkeypatch.setattr(sonos_module, "subscribe", fake_subscribe)
 
     with patch.object(SonosDelivery, "_get_device", return_value=device):
-        await SonosDelivery("Room A").play(f"http://{DEFAULT}:{PORT}/stream/abc.mp3", "Title")
+        await SonosDelivery("Room A").play(
+            f"http://{DEFAULT}:{PORT}/stream/abc.mp3", "Title", "", ART
+        )
 
     sent = dict(device.avTransport.SetAVTransportURI.call_args.args[0])
     assert sent["CurrentURI"] == f"http://{LEG}:{PORT}/stream/abc.mp3"
     assert f"http://{LEG}:{PORT}/stream/abc.mp3" in sent["CurrentURIMetaData"]
+    assert ART_ON_LEG in sent["CurrentURIMetaData"]
     assert len(callbacks) == 2
     assert all(c.startswith(f"http://{LEG}:{PORT}/") for c in callbacks)
 
@@ -163,11 +170,14 @@ async def test_a_dlna_renderer_fetches_its_stream_and_sends_its_events_on_its_ow
     monkeypatch.setattr(upnp_events, "subscribe", fake_subscribe)
 
     with patch.object(DlnaDelivery, "_get_device", new=AsyncMock(return_value=device)):
-        await DlnaDelivery("Receiver").play(f"http://{DEFAULT}:{PORT}/stream/abc.mp3", "Title")
+        await DlnaDelivery("Receiver").play(
+            f"http://{DEFAULT}:{PORT}/stream/abc.mp3", "Title", "", ART
+        )
 
     uri, _title, metadata = device.async_set_transport_uri.call_args.args
     assert uri == f"http://{LEG}:{PORT}/stream/abc.mp3"
     assert uri in metadata
+    assert ART_ON_LEG in metadata
     assert callbacks == [callback_url_for("Receiver", "renderingcontrol", "dlna", SPEAKER)]
     assert callbacks[0].startswith(f"http://{LEG}:{PORT}/")
 
@@ -182,8 +192,13 @@ async def test_a_chromecast_fetches_its_stream_on_its_own_network(two_networks):
     cast.media_controller.play_media.side_effect = play_media
 
     with patch.object(ChromecastDelivery, "_get_device", return_value=cast):
-        await ChromecastDelivery("TV").play(f"http://{DEFAULT}:{PORT}/stream/abc.mp3", "Title")
+        await ChromecastDelivery("TV").play(
+            f"http://{DEFAULT}:{PORT}/stream/abc.mp3", "Title", "", ART
+        )
 
     assert cast.media_controller.play_media.call_args.args[0] == (
         f"http://{LEG}:{PORT}/stream/abc.mp3"
     )
+    sent = cast.media_controller.play_media.call_args.kwargs
+    assert sent["thumb"] == ART_ON_LEG
+    assert sent["metadata"]["images"] == [{"url": ART_ON_LEG}]

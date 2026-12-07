@@ -15,6 +15,7 @@ from core import cast_permissions, equalizer
 from core.auth import require_token
 from core.cast_position import start_position_sync
 from core.claims import claims
+from core.device_art import device_art_url
 from core.local_mixes import SongEntry
 from core.playlist_url import resolve_stream_url
 from core.radio_position import RadioPositionTracker
@@ -165,17 +166,15 @@ def _current_track_play_args(
 ) -> tuple[str, str, str | None, float | None, str]:
     """Return (title, artist, album_art_url, duration, album) for the current
     track, used when restarting the stream (resume/seek) so Now-Playing
-    metadata isn't lost. album_art_url uses internal=True — it's fetched
-    directly by the cast device (Sonos/Chromecast/AirPlay/DLNA), not the
-    browser, so it must use a LAN-reachable address (see MediaClient.
-    get_cover_art_url's docstring)."""
+    metadata isn't lost. album_art_url points at Beacon, not the media
+    server: the cast device fetches it itself (see core/device_art.py)."""
     track = session.state.current_track
     if not track:
         return "Connect", "", None, None, ""
     return (
         track.title,
         track.artist,
-        session.media.get_cover_art_url(track.cover_art_id, internal=True),
+        device_art_url(session.media, track.cover_art_id),
         float(track.duration),
         track.album,
     )
@@ -614,9 +613,8 @@ async def play_tracks(
         st.autoplay_batch_size = req.autoplay_batch_size
 
         if target and not req.paused:
-            # internal=True: fetched directly by the cast device, not the browser —
-            # see MediaClient.get_cover_art_url's docstring.
-            album_art_url = session.media.get_cover_art_url(track.cover_art_id, internal=True)
+            # Fetched by the cast device itself, through Beacon (core/device_art.py).
+            album_art_url = device_art_url(session.media, track.cover_art_id)
             if _is_duplicate_dispatch(st, f"play:{target}:{track_id}"):
                 if mix is not None and previous_mix is not None:
                     # The device was not dispatched again, so it is still
