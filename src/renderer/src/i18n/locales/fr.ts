@@ -38,7 +38,6 @@ export default {
     forward: 'Suivant',
     collapseSidebar: 'Réduire la barre latérale',
     expandSidebar: 'Développer la barre latérale',
-    allLibraries: 'Toutes les bibliothèques',
   },
   auth: {
     welcomeBack: 'Content de vous revoir',

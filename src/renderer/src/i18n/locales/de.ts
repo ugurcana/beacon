@@ -36,7 +36,6 @@ export default {
     forward: 'Vorwärts',
     collapseSidebar: 'Seitenleiste einklappen',
     expandSidebar: 'Seitenleiste ausklappen',
-    allLibraries: 'Alle Bibliotheken',
   },
   auth: {
     welcomeBack: 'Willkommen zurück',

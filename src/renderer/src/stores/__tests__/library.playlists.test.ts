@@ -35,9 +35,6 @@ vi.mock('@/services/library/libraryCacheStore', () => ({
   clearLibraryFields: vi.fn((keys: string[]) => {
     for (const key of keys) cache.delete(key)
   }),
-  clearLibraryFieldsWithPrefix: vi.fn((prefix: string) => {
-    for (const key of cache.keys()) if (key.startsWith(prefix)) cache.delete(key)
-  }),
 }))
 
 function makePlaylist(id: string, overrides: Partial<Playlist> = {}): Playlist {

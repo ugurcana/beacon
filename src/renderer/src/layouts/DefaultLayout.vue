@@ -53,11 +53,6 @@
             class="beacon-rail__toggle"
             @click="toggleSidebar"
           />
-          <!-- Which of the server's libraries the places above show: a
-           - setting on all of them, so with Settings rather than among
-           - them, and below the toggle, which reads as the rail's own
-           - edge. Absent on a server with a single library. -->
-          <library-switch />
           <v-list-item to="/settings" :title="$t('nav.settings')">
             <!-- A newer Beacon is out and Settings, which says so, hasn't
              - been opened since. Deliberately this quiet: releases come
@@ -140,7 +135,6 @@ import QueueDrawer from '@/components/queue/QueueDrawer.vue'
 import CastTakeoverConfirmDialog from '@/components/connect/CastTakeoverConfirmDialog.vue'
 import TopBarSearch from '@/components/TopBarSearch.vue'
 import NavHistoryControls from '@/components/NavHistoryControls.vue'
-import LibrarySwitch from '@/components/LibrarySwitch.vue'
 import { usePlaybackStore } from '@/stores/playback'
 import { useDrawersStore } from '@/stores/drawers'
 import { useAuthStore } from '@/stores/auth'
@@ -165,7 +159,6 @@ export default {
     CastTakeoverConfirmDialog,
     TopBarSearch,
     NavHistoryControls,
-    LibrarySwitch,
   },
   data() {
     return {

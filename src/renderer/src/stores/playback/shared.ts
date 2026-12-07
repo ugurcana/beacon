@@ -5,50 +5,21 @@ import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import { createPositionTracker } from '@/services/playback/positionTracker'
 import { createKeyedGuard } from '@/services/playback/keyedGuard'
-import { selectedLibraryId } from '@/services/libraryFilter'
 
 // Store actions, not components — no this.$emitter/this.$t here, hence
 // going straight to the underlying singletons those are thin wrappers
 // around. Shared by startSongRadio()/startArtistRadio()/maybeAutoplay(),
-// the only three callers of getSimilarSongs2() (through fetchSimilarSongs()
-// below) and so the only places SimilarSongs2Response's plexPassRequired
-// flag can ever come back true (see that type's own comment) — `titleKey`
-// is whichever of the three triggered it, so the toast reads as "Song
-// Radio: needs Plex Pass" etc. rather than a single generic title.
+// the only three callers of getSimilarSongs2() and so the only places
+// SimilarSongs2Response's plexPassRequired flag can ever come back true
+// (see that type's own comment) — `titleKey` is whichever of the three
+// triggered it, so the toast reads as "Song Radio: needs Plex Pass" etc.
+// rather than a single generic title.
 export function notifyPlexPassRequired(titleKey: string): void {
   emitter.emit('toast', {
     level: 'information',
     title: i18n.global.t(titleKey),
     message: i18n.global.t('library.plexPassRequired'),
   })
-}
-
-/** getSimilarSongs2() as the three radio/autoplay callers want it: narrowed
- * to the selected library when one is selected.
- *
- * The media client already sends `musicFolderId` for this endpoint, but
- * the Subsonic API only defines it for list and search calls, so a server
- * may well ignore it here. Filtering by the selected library's album list
- * is the fallback: it is exactly the albums this app is showing, and songs
- * from elsewhere drop out.
- *
- * Deliberately unfiltered while the album list is still empty: that is
- * "not loaded yet", not "a library with no albums", and filtering on it
- * would silence the radio for the first few seconds after a switch. */
-export async function fetchSimilarSongs(
-  id: string,
-  count?: number,
-): Promise<{ songs: Song[]; plexPassRequired: boolean }> {
-  const library = useLibraryStore()
-  // Two branches rather than always passing a number: the default count
-  // lives in the client, and a caller naming none has always left it there.
-  const result =
-    count === undefined
-      ? await library.client().getSimilarSongs2(id)
-      : await library.client().getSimilarSongs2(id, count)
-  if (!selectedLibraryId.value || library.albums.length === 0) return result
-  const albumIds = new Set(library.albums.map((album) => album.id))
-  return { ...result, songs: result.songs.filter((song) => albumIds.has(song.albumId)) }
 }
 
 // The seeds maybeAutoplay() already got nothing new for. Same question,

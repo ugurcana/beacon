@@ -6,8 +6,6 @@ import type {
   ArtistsResponse,
   InternetRadioStationsResponse,
   LyricsBySongIdResponse,
-  MusicFolder,
-  MusicFoldersResponse,
   OpenSubsonicExtensionsResponse,
   PlayQueueByIndexResponse,
   PlayQueueResponse,
@@ -27,7 +25,6 @@ import { mapAlbum, mapArtist, mapPlaylist, mapRadioStation, mapSong } from './ma
 import type { Album, Artist, Playlist, RadioStation, Song } from '@/types/library'
 import type { LocalStreamQuality } from '@/services/streamQuality'
 import { nativeGet, nativeHttpAvailable } from '@/services/nativeHttp'
-import { selectedLibraryId } from '@/services/libraryFilter'
 
 interface SubsonicEnvelope {
   status?: string
@@ -116,31 +113,6 @@ export interface PlaylistChanges {
   public?: boolean
 }
 
-/** The calls a selected library narrows, by `musicFolderId`.
- *
- * Only the list and search calls: they answer "what is in the library", and
- * that is the question a library selection is about. An id-based call such
- * as getAlbum, getSong or getArtist must keep working for anything already
- * in a queue, a playlist or a link - the item is named explicitly, and
- * hiding it because it sits in another library would break what the person
- * is already looking at.
- *
- * A few of them Beacon does not call today (getIndexes, getRandomSongs,
- * getSongsByGenre, getGenres): they are library-scoped by nature, and a
- * list that only grew once somebody needed one would be a trap for the next
- * caller. */
-const LIBRARY_FILTERED = new Set([
-  'getAlbumList2.view',
-  'getArtists.view',
-  'getIndexes.view',
-  'search3.view',
-  'getStarred2.view',
-  'getRandomSongs.view',
-  'getSongsByGenre.view',
-  'getGenres.view',
-  'getSimilarSongs2.view',
-])
-
 export class SubsonicClient {
   constructor(
     private readonly proxyBaseUrl: string,
@@ -181,12 +153,6 @@ export class SubsonicClient {
   ): Promise<T> {
     const params = this.authParams()
     for (const [key, value] of Object.entries(extra)) params.set(key, value)
-    // An explicit musicFolderId wins: a caller that asks about one specific
-    // folder knows better than the stored selection does.
-    const library = selectedLibraryId.value
-    if (library && LIBRARY_FILTERED.has(endpoint) && !params.has('musicFolderId')) {
-      params.set('musicFolderId', library)
-    }
     const url = `${this.proxyBaseUrl}/rest/${endpoint}?${params.toString()}`
 
     let data: { 'subsonic-response'?: SubsonicEnvelope }
@@ -214,24 +180,6 @@ export class SubsonicClient {
       return true
     } catch {
       return false
-    }
-  }
-
-  /** The media server's libraries ("music folders") - what a library
-   * selection picks from. Empty on any error, deliberately: the Jellyfin and
-   * Plex bridges may not answer this call at all, and a server without such
-   * a concept simply has nothing to offer rather than having failed. */
-  async getMusicFolders(): Promise<MusicFolder[]> {
-    try {
-      const data = await this.get<MusicFoldersResponse>('getMusicFolders.view')
-      return (data.musicFolders.musicFolder ?? []).map((folder) => ({
-        // Navidrome sends the id as a number, every other id in this client
-        // is a string - so the selection and musicFolderId agree.
-        id: String(folder.id),
-        name: folder.name ?? String(folder.id),
-      }))
-    } catch {
-      return []
     }
   }
 

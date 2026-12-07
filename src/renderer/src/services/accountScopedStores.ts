@@ -62,7 +62,6 @@ import { fetchAccountSettings } from '@/services/connect/accountSettings'
 import { clearCoverArtCache } from '@/services/connect/coverArtBatch'
 import { forgetWhatWasReported } from '@/services/playback/nowPlayingReport'
 import { useExternalSourceStore } from '@/stores/externalSource'
-import { useLibraryStore } from '@/stores/library'
 
 /** Pulls whatever this account has synced server-side (see
  * services/connect/accountSettings.ts) and applies it through each
@@ -226,7 +225,6 @@ export function initAccountScopedStores(): void {
     useRadioGroupsStore().reloadForAccount()
     useUpdateStore().reload()
     useAppearanceStore().reloadForAccount()
-    useLibraryStore().applyStoredLibrary()
     usePlaybackStore().reloadAccountScoped()
     reloadLyricsCacheForAccount()
     reloadLocaleForAccount()

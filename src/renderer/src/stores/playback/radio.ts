@@ -24,12 +24,7 @@ import {
 } from '@/services/connect/radio'
 import { registerRadioBrowserClick } from '@/services/connect/radioBrowser'
 import { radioBrowserIdFor } from '@/services/radioBrowserLinks'
-import {
-  notifyPlexPassRequired,
-  fetchSimilarSongs,
-  localRadioChangeGuard,
-  positionTracker,
-} from './shared'
+import { notifyPlexPassRequired, localRadioChangeGuard, positionTracker } from './shared'
 import { runtime } from './shared'
 import type { PlaybackContext } from './context'
 
@@ -95,7 +90,9 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
       await playFromSong.call(this, song, sonic)
       return
     }
-    const { songs: similar, plexPassRequired } = await fetchSimilarSongs(song.id)
+    const { songs: similar, plexPassRequired } = await useLibraryStore()
+      .client()
+      .getSimilarSongs2(song.id)
     if (plexPassRequired) notifyPlexPassRequired('library.songRadio')
     await playFromSong.call(this, song, similar)
   },
@@ -150,7 +147,7 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
       await this.playSongList(sonic, 0, true, true)
       return
     }
-    const { songs, plexPassRequired } = await fetchSimilarSongs(artist.id)
+    const { songs, plexPassRequired } = await useLibraryStore().client().getSimilarSongs2(artist.id)
     if (plexPassRequired) notifyPlexPassRequired('library.artistRadio')
     // peek — see startSongRadio()'s identical comment.
     await this.playSongList(songs, 0, true, true)
