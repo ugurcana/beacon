@@ -41,10 +41,6 @@
 
       <template #append>
         <v-list density="compact" nav>
-          <!-- Which of the server's libraries the places above show: a
-           - setting on all of them, so with the chrome rather than among
-           - them. Absent on a server with a single library. -->
-          <library-switch />
           <!-- Chrome, not a destination - down here with Settings rather
            - than at the top, which belongs to the app's mark. Icon only, no
            - label beside it: a toggle that just opened the rail is
@@ -57,6 +53,11 @@
             class="beacon-rail__toggle"
             @click="toggleSidebar"
           />
+          <!-- Which of the server's libraries the places above show: a
+           - setting on all of them, so with Settings rather than among
+           - them, and below the toggle, which reads as the rail's own
+           - edge. Absent on a server with a single library. -->
+          <library-switch />
           <v-list-item to="/settings" :title="$t('nav.settings')">
             <!-- A newer Beacon is out and Settings, which says so, hasn't
              - been opened since. Deliberately this quiet: releases come

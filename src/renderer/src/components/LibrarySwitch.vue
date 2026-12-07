@@ -37,6 +37,7 @@
 // useLibraryStore().switchLibrary() for the switch itself.
 import { selectedLibraryId } from '@/services/libraryFilter'
 import { getAccountKey } from '@/services/accountKey'
+import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
 
 export default {
@@ -65,13 +66,17 @@ export default {
     selectedName(): string {
       return this.options.find((option) => option.id === this.selectedId)?.name ?? ''
     },
-    /** Each account has its own server and its own selection. */
-    account(): string | null {
-      return getAccountKey()
+    /** Each account has its own server and its own selection. Null until
+     * the session is signed in: the server and user are known from the
+     * last run before that, and a request then fails - which read as
+     * "no libraries" and hid the switch for good on the desktop layout,
+     * mounted that early. */
+    signedInAccount(): string | null {
+      return useAuthStore().authenticated ? getAccountKey() : null
     },
   },
   watch: {
-    account: {
+    signedInAccount: {
       immediate: true,
       handler(account: string | null) {
         if (account) void this.libraryStore.fetchMusicFolders().catch(() => {})

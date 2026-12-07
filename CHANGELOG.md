@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.15] - 2026-12-07
+
+### Fixed
+
+- The library switch shows in the desktop app and in a wide browser window too; it only appeared there after the window had been made narrow once. It now sits between the sidebar toggle and Settings
+
 ## [1.14.14] - 2026-12-06
 
 ### Added

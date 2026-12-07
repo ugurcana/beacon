@@ -7,6 +7,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { selectedLibraryId } from '@/services/libraryFilter'
 import { useLibraryStore } from '@/stores/library'
+import { useAuthStore } from '@/stores/auth'
 import LibrarySwitch from '../LibrarySwitch.vue'
 
 const vuetify = createVuetify({ components, directives })
@@ -49,5 +50,22 @@ describe('LibrarySwitch', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.find('.v-list-item').attributes('aria-label')).toContain('All libraries')
+  })
+
+  // The desktop layout mounts with the last run's server and user already
+  // known but nobody signed in yet; asking then failed, read as "no
+  // libraries", and the switch never appeared.
+  it('asks for the libraries once signed in, not before', async () => {
+    const auth = useAuthStore()
+    auth.serverUrl = 'http://navidrome'
+    auth.username = 'alice'
+    const wrapper = mountSwitch([])
+    const library = useLibraryStore()
+    expect(library.fetchMusicFolders).not.toHaveBeenCalled()
+
+    auth.authenticated = true
+    await wrapper.vm.$nextTick()
+
+    expect(library.fetchMusicFolders).toHaveBeenCalledOnce()
   })
 })
