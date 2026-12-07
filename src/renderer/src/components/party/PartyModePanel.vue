@@ -105,6 +105,26 @@
             hide-details
             @update:model-value="(v: number) => store.saveSettings({ durationHours: v })"
           />
+          <!-- What guests may search and wish from - their own choice, not
+             - whatever the host's app shows right now. Nothing ticked is
+             - every library. -->
+          <v-select
+            v-if="libraryFolders.choosable"
+            :model-value="store.guestLibraryFolders"
+            :items="libraryFolders.folders"
+            item-title="name"
+            item-value="id"
+            multiple
+            chips
+            closable-chips
+            :label="$t('party.libraries')"
+            :placeholder="$t('library.allLibraries')"
+            persistent-placeholder
+            variant="solo-filled"
+            hide-details
+            class="party-settings__online"
+            @update:model-value="(v: string[]) => store.saveSettings({ libraryFolders: v })"
+          />
           <v-select
             v-if="store.onlineAvailable"
             :model-value="store.settings.listenKbps"
@@ -173,8 +193,10 @@
 // its kind of buttons go.
 import QRCode from 'qrcode'
 import { usePartyStore } from '@/stores/party'
+import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import PartyProbeDialog from './PartyProbeDialog.vue'
 import { isMobileWebNow } from '@/composables/useIsMobileWeb'
+import { copyToClipboard } from '@/services/clipboard'
 
 const LIMITS = [1, 2, 3, 5, 10]
 // What connect's listen-along stream offers (core/party_broadcast.py's
@@ -197,6 +219,9 @@ export default {
   computed: {
     store() {
       return usePartyStore()
+    },
+    libraryFolders() {
+      return useLibraryFoldersStore()
     },
     inviteOrigin(): string | null {
       return this.store.inviteUrl ? new URL(this.store.inviteUrl).origin : null
@@ -282,16 +307,8 @@ export default {
         console.error('[party] Failed to remove guest:', error)
       }
     },
-    /** A failure is only logged, as the Quick Connect code's copy button
-     * does: the link is on screen either way, and the checkmark not
-     * appearing says clearly enough that nothing was copied. */
     async copyLink() {
-      try {
-        await navigator.clipboard.writeText(this.store.inviteUrl ?? '')
-      } catch (error) {
-        console.error('[party] Failed to copy link:', error)
-        return
-      }
+      if (!(await copyToClipboard(this.store.inviteUrl ?? ''))) return
       this.linkCopied = true
       clearTimeout(this.linkCopiedTimer)
       this.linkCopiedTimer = setTimeout(() => {

@@ -91,3 +91,6 @@ __screenshots__/
 .opencode/
 scripts/edge-fill/.cache/
 connect/radio_station_info_cache.json
+
+# pnpm cache, created when installing inside a container
+.pnpm-store/

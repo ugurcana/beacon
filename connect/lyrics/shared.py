@@ -12,7 +12,7 @@ from typing import Any
 
 # Kept in sync with package.json by scripts/sync-connect-version.mjs
 # (runs via the `postversion` hook on `pnpm version`).
-CONNECT_VERSION = "1.14.16"
+CONNECT_VERSION = "1.15.1"
 
 # Shared across providers — some (e.g. SimpMusic) reject requests without one.
 # Names this fork, not upstream Beacon: a service with a problem with these

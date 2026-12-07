@@ -41,6 +41,9 @@ export interface AccountSettingsPayload {
   // Each speaker's equalizer, keyed "type:name" - see stores/equalizer.ts.
   // This device's own curve is not here: it belongs to the device.
   speakerEqualizers?: Record<string, { enabled: boolean; gains: number[] }>
+  // The formats ticked per speaker, keyed "type:name" - see
+  // stores/deviceFormats.ts. A speaker missing here is on automatic.
+  speakerFormats?: Record<string, string[]>
   // The equalizer presets the listener saved under their own names.
   equalizerPresets?: { name: string; gains: number[] }[]
   // The themes made from two colours - see stores/appearance.ts. Which theme
@@ -58,6 +61,12 @@ export interface AccountSettingsPayload {
   // stores/radioGroups.ts. They reference the media server's own station ids,
   // which are per account, exactly like the saved list itself.
   radioGroups?: RadioGroup[]
+  // Which of the server's libraries are shown - see stores/libraryFolders.ts.
+  // Empty means all of them.
+  libraryFolders?: string[]
+  // The libraries party guests may use (stores/party.ts), independent of
+  // the ones shown. Empty means all of them.
+  partyLibraryFolders?: string[]
 }
 
 function identity(): { server_type: string; server_url: string; username: string } {
