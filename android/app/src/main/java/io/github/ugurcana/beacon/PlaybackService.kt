@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -45,6 +46,20 @@ class PlaybackService : MediaSessionService() {
     private lateinit var session: MediaSession
     private lateinit var routingPlayer: RoutingPlayer
     private lateinit var serverPreferences: ServerPreferences
+    private lateinit var remotePreferences: RemotePreferences
+    private lateinit var desktopPasswords: DesktopPasswordStore
+
+    // The paired desktop, shown in the same session while the phone itself
+    // is not playing (see SessionTargets).
+    private lateinit var desktopPlayer: DesktopPlayer
+    private lateinit var desktopControls: DesktopPlayer.Controls
+    private var desktopLink: DesktopLink? = null
+    private var desktopOrigin: String? = null
+    private var desktopPassword: String? = null
+    private var desktopArtworkPath: String? = null
+    // When the desktop last played, or was last sent a command from here.
+    private var desktopActiveAt = 0L
+    private var target = SessionTarget.PHONE
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val artworkExecutor = Executors.newSingleThreadExecutor()
@@ -84,6 +99,8 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         serverPreferences = ServerPreferences(this)
+        remotePreferences = RemotePreferences(this)
+        desktopPasswords = DesktopPasswordStore(this)
 
         player = ExoPlayer.Builder(this)
             .setAudioAttributes(
@@ -99,6 +116,8 @@ class PlaybackService : MediaSessionService() {
         player.setWakeMode(C.WAKE_MODE_NETWORK)
 
         routingPlayer = RoutingPlayer(player)
+        desktopPlayer = DesktopPlayer(desktopActions)
+        desktopControls = DesktopPlayer.Controls(desktopPlayer)
         session = MediaSession.Builder(this, routingPlayer)
             .setSessionActivity(
                 PendingIntent.getActivity(
@@ -118,6 +137,8 @@ class PlaybackService : MediaSessionService() {
 
         instance = this
         mainHandler.post(ticker)
+        refreshDesktopLink()
+        mainHandler.postDelayed(desktopCheck, DESKTOP_CHECK_INTERVAL_MS)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
@@ -125,10 +146,13 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         if (instance === this) instance = null
         mainHandler.removeCallbacksAndMessages(null)
+        desktopLink?.release()
+        desktopLink = null
         artworkExecutor.shutdownNow()
         player.removeListener(playerListener)
         session.release()
         player.release()
+        desktopPlayer.release()
         super.onDestroy()
     }
 
@@ -284,6 +308,7 @@ class PlaybackService : MediaSessionService() {
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updateTarget()
             if (isPlaying) {
                 hasStarted = true
                 reconnectAttempts = 0
@@ -434,13 +459,15 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private fun fetchArtwork(url: String): ByteArray? {
+    private fun fetchArtwork(url: String, password: String? = null): ByteArray? {
         var connection: HttpURLConnection? = null
         return try {
             connection = URL(url).openConnection() as HttpURLConnection
+            password?.let { connection.setRequestProperty("X-Remote-Password", it) }
             connection.connectTimeout = 5000
             connection.readTimeout = 8000
-            connection.instanceFollowRedirects = true
+            // A redirect would carry the desktop's password along with it.
+            connection.instanceFollowRedirects = password == null
             connection.setRequestProperty("Accept", "image/*")
             if (connection.responseCode !in 200..299) return null
             if (connection.contentLengthLong > MAX_ARTWORK_BYTES) return null
@@ -500,6 +527,9 @@ class PlaybackService : MediaSessionService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == FAVORITE_ACTION && target == SessionTarget.DESKTOP) {
+                return toggleDesktopFavorite()
+            }
             val current = favorite
             // Without the page there is nobody to tell the server.
             if (customCommand.customAction != FAVORITE_ACTION || current == null ||
@@ -521,8 +551,11 @@ class PlaybackService : MediaSessionService() {
             .add(favoriteCommand)
             .build()
 
+    private fun shownFavorite(): Boolean? =
+        if (target == SessionTarget.DESKTOP) desktopPlayer.current.favorite else favorite
+
     private fun favoriteButtons(): List<CommandButton> {
-        val starred = favorite ?: return emptyList()
+        val starred = shownFavorite() ?: return emptyList()
         return listOf(
             CommandButton.Builder(
                 if (starred) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED,
@@ -538,13 +571,15 @@ class PlaybackService : MediaSessionService() {
 
     private fun publishFavoriteButton() {
         if (!::session.isInitialized) return
-        if (favoritePublished && publishedFavorite == favorite) return
+        val shown = shownFavorite()
+        if (favoritePublished && publishedFavorite == shown) return
         favoritePublished = true
-        publishedFavorite = favorite
+        publishedFavorite = shown
         session.setMediaButtonPreferences(favoriteButtons())
     }
 
     private fun availableCommands(): Player.Commands {
+        if (target == SessionTarget.DESKTOP) return DesktopPlayer.commandsFor(desktopPlayer.current)
         val base = if (::player.isInitialized) player.availableCommands else Player.Commands.EMPTY
         val builder = Player.Commands.Builder().addAll(base)
         builder.removeAll(
@@ -564,6 +599,171 @@ class PlaybackService : MediaSessionService() {
             builder.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         }
         return builder.build()
+    }
+
+    // ── The paired desktop ───────────────────────────────────────────────
+
+    private val desktopActions = object : DesktopPlayer.Actions {
+        override fun send(type: String, positionSeconds: Double?) {
+            val link = ensureDesktopLink() ?: return
+            val payload = JSONObject()
+            if (positionSeconds != null) payload.put("position", positionSeconds)
+            link.command(type, payload)
+            noteDesktopCommand()
+        }
+
+        override fun setVolume(fraction: Double) {
+            ensureDesktopLink()?.volume(fraction) ?: return
+            noteDesktopCommand()
+        }
+    }
+
+    /** A button pressed here keeps the stream on (or brings it back) to
+     * show what the press did - the state was already changed to match,
+     * without a snapshot, so showDesktop() never saw it. */
+    private fun noteDesktopCommand() {
+        desktopActiveAt = SystemClock.elapsedRealtime()
+        mainHandler.post { updateDesktopLinkRunning() }
+    }
+
+    private val desktopListener = object : DesktopLink.Listener {
+        override fun onSnapshot(nowPlaying: DesktopNowPlaying) {
+            showDesktop(nowPlaying)
+        }
+
+        override fun onDisconnected() {
+            // A desktop that went to sleep must not stay "playing" here,
+            // its clock running on; what it last played stays on show.
+            val current = desktopPlayer.current
+            if (current.playing) showDesktop(current.copy(playing = false))
+        }
+
+        override fun onUnauthorized() {
+            // Turned off or paired anew on the desktop. The remote page
+            // notices too, and the app picks up a new password from it.
+            Log.i(TAG, "Desktop refused the remote password; dropping the desktop link")
+            desktopPasswords.clear()
+            refreshDesktopLink()
+        }
+    }
+
+    private val desktopCheck = object : Runnable {
+        override fun run() {
+            updateDesktopLinkRunning()
+            mainHandler.postDelayed(this, DESKTOP_CHECK_INTERVAL_MS)
+        }
+    }
+
+    /** Re-reads the pairing: called at start, after pairing, forgetting,
+     * and when the remote page hands over a new password. */
+    fun refreshDesktopLink() {
+        onMain {
+            val base = remotePreferences.load()
+            val origin = base?.let { RemoteLinks.storageOriginOf(it) }
+            val password = if (origin != null) desktopPasswords.load() else null
+            if (origin == desktopOrigin && password == desktopPassword) {
+                updateDesktopLinkRunning()
+                return@onMain
+            }
+            desktopLink?.release()
+            desktopLink = null
+            desktopOrigin = origin
+            desktopPassword = password
+            if (origin == null || password == null) {
+                showDesktop(DesktopNowPlaying.NOTHING)
+            }
+            updateDesktopLinkRunning()
+        }
+    }
+
+    /** The stream runs while it can matter: the app is on screen, or the
+     * notification shows the desktop and it played not long ago. A phone
+     * left in a pocket for the evening stops listening. */
+    private fun updateDesktopLinkRunning() {
+        val wanted = desktopOrigin != null && desktopPassword != null && (
+            uiVisible || target == SessionTarget.DESKTOP && (
+                desktopPlayer.current.playing ||
+                    SystemClock.elapsedRealtime() - desktopActiveAt < DESKTOP_IDLE_LINGER_MS
+                )
+            )
+        if (wanted) ensureDesktopLink()?.start() else desktopLink?.stop()
+    }
+
+    private fun ensureDesktopLink(): DesktopLink? {
+        desktopLink?.let { return it }
+        val origin = desktopOrigin ?: return null
+        val password = desktopPassword ?: return null
+        return DesktopLink(origin, password, desktopListener).also { desktopLink = it }
+    }
+
+    private fun showDesktop(nowPlaying: DesktopNowPlaying) {
+        val before = desktopPlayer.current
+        if (before.playing && !nowPlaying.playing) desktopActiveAt = SystemClock.elapsedRealtime()
+        desktopPlayer.update(nowPlaying)
+        if (nowPlaying.artworkPath != desktopArtworkPath) {
+            desktopArtworkPath = nowPlaying.artworkPath
+            desktopPlayer.setArtwork(null)
+            loadDesktopArtwork(nowPlaying.artworkPath)
+        }
+        updateTarget()
+        if (target == SessionTarget.DESKTOP) {
+            if (before.hasMedia != nowPlaying.hasMedia || before.canSeek != nowPlaying.canSeek ||
+                before.canSkip != nowPlaying.canSkip ||
+                (before.volumePercent == null) != (nowPlaying.volumePercent == null)
+            ) {
+                publishAvailableCommands()
+            }
+            publishFavoriteButton()
+        }
+        updateDesktopLinkRunning()
+    }
+
+    private fun loadDesktopArtwork(path: String?) {
+        val origin = desktopOrigin ?: return
+        val password = desktopPassword ?: return
+        if (path == null) return
+        val url = try {
+            URI(origin).resolve(path).toString().takeIf { ServerAddresses.isSameOrigin(origin, it) }
+        } catch (_: Exception) {
+            null
+        } ?: return
+        artworkExecutor.execute {
+            val bytes = fetchArtwork(url, password)
+            mainHandler.post {
+                if (desktopArtworkPath == path) desktopPlayer.setArtwork(bytes)
+            }
+        }
+    }
+
+    private fun toggleDesktopFavorite(): ListenableFuture<SessionResult> {
+        val now = desktopPlayer.current
+        val starred = now.favorite
+        val songId = now.songId
+        val link = ensureDesktopLink()
+        if (starred == null || songId == null || link == null) {
+            return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+        }
+        link.command("set-favorite", JSONObject().put("songId", songId).put("favorite", !starred))
+        // Flipped at once; the desktop's next snapshot confirms it.
+        desktopPlayer.update(now.copy(favorite = !starred))
+        noteDesktopCommand()
+        publishFavoriteButton()
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    private fun updateTarget() {
+        if (!::session.isInitialized) return
+        val next = SessionTargets.choose(
+            current = target,
+            phonePlaying = player.isPlaying || player.playWhenReady && player.mediaItemCount > 0,
+            desktop = desktopPlayer.current,
+        )
+        if (next == target) return
+        target = next
+        session.player = if (next == SessionTarget.DESKTOP) desktopControls else routingPlayer
+        publishAvailableCommands()
+        publishFavoriteButton()
+        updateDesktopLinkRunning()
     }
 
     private fun onMain(block: () -> Unit) {
@@ -654,6 +854,23 @@ class PlaybackService : MediaSessionService() {
         private const val MAX_ARTWORK_BYTES = 4 * 1024 * 1024
         private const val FAVORITE_ACTION = "io.github.ugurcana.beacon.FAVORITE"
         private val favoriteCommand = SessionCommand(FAVORITE_ACTION, Bundle.EMPTY)
+        private const val DESKTOP_CHECK_INTERVAL_MS = 30_000L
+        private const val DESKTOP_IDLE_LINGER_MS = 10 * 60_000L
+
+        /** Whether the app is on screen; MainActivity keeps it current. */
+        @Volatile
+        var uiVisible = false
+            private set
+
+        fun setUiVisible(visible: Boolean) {
+            uiVisible = visible
+            instance?.refreshDesktopLink()
+        }
+
+        /** After pairing, forgetting, or a new password from the page. */
+        fun desktopPairingChanged() {
+            instance?.refreshDesktopLink()
+        }
 
         @Volatile
         var instance: PlaybackService? = null

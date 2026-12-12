@@ -1069,6 +1069,58 @@ async def test_phone_events_unsubscribes_on_close():
     assert remote.event_bus._queues == []
 
 
+async def test_phone_events_compact_drops_the_queue():
+    from routes.remote import phone_events
+
+    remote.snapshot = {"playing": True, "position": 3, "queue": [{"id": "a"}], "party": {}}
+    resp = await phone_events(None, compact=True)
+    gen = resp.body_iterator
+    try:
+        await gen.__anext__()  # retry
+        first = await gen.__anext__()
+    finally:
+        await gen.aclose()
+
+    assert first == f"data: {json.dumps({'playing': True, 'position': 3})}\n\n"
+
+
+async def test_phone_events_compact_skips_a_snapshot_that_only_ticked_the_clock():
+    from routes.remote import phone_events
+
+    remote.snapshot = {"playing": True, "position": 10}
+    resp = await phone_events(None, compact=True)
+    gen = resp.body_iterator
+    try:
+        await gen.__anext__()
+        await gen.__anext__()
+        # A position tick (skipped), then a real change (sent).
+        await remote.event_bus.broadcast({"playing": True, "position": 10.3})
+        await remote.event_bus.broadcast({"playing": False, "position": 10.4})
+        forwarded = await gen.__anext__()
+    finally:
+        await gen.aclose()
+
+    assert forwarded == f"data: {json.dumps({'playing': False, 'position': 10.4})}\n\n"
+
+
+def test_compact_throttle_sends_a_seek_and_a_periodic_position():
+    from routes.remote import COMPACT_POSITION_INTERVAL, CompactThrottle
+
+    now = [100.0]
+    throttle = CompactThrottle(clock=lambda: now[0])
+    assert throttle.admit({"playing": True, "position": 10})
+    now[0] += 1
+    assert not throttle.admit({"playing": True, "position": 11})
+    # A seek does not match the extrapolated position.
+    assert throttle.admit({"playing": True, "position": 60})
+    now[0] += COMPACT_POSITION_INTERVAL
+    assert throttle.admit({"playing": True, "position": 65})
+    # Paused: the position should stand still.
+    assert throttle.admit({"playing": False, "position": 65})
+    now[0] += 2
+    assert not throttle.admit({"playing": False, "position": 65})
+
+
 # ── /remote/cover-art, /remote/radio-favicon ─────────────────────────────
 # Both exist so the phone never has to be handed a URL carrying the real
 # CONNECT_TOKEN (see routes/remote.py's own comment on why coverArtUrl()/

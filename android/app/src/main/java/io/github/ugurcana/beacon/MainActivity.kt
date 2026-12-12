@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var serverPreferences: ServerPreferences
     private lateinit var remotePreferences: RemotePreferences
+    private lateinit var desktopPasswords: DesktopPasswordStore
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private val reachability by lazy { RemoteReachability(this) }
 
@@ -88,6 +89,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         serverPreferences = ServerPreferences(this)
         remotePreferences = RemotePreferences(this)
+        desktopPasswords = DesktopPasswordStore(this)
         setUpWindow()
         requestNotificationPermission()
 
@@ -143,6 +145,19 @@ class MainActivity : Activity() {
             ACTION_CHANGE_SERVER -> showFirstRun(currentServer)
             ACTION_OPEN_DESKTOP_REMOTE -> requestDesktopRemote()
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        PlaybackService.setUiVisible(true)
+    }
+
+    override fun onStop() {
+        // A password the page got from a PIN login arrives without a page
+        // load; leaving the app is the next point it can be picked up.
+        captureDesktopPassword(remoteView)
+        PlaybackService.setUiVisible(false)
+        super.onStop()
     }
 
     override fun onResume() {
@@ -629,6 +644,8 @@ class MainActivity : Activity() {
             RemoteLinks.storageOriginOf(base)?.let { WebStorage.getInstance().deleteOrigin(it) }
         }
         remotePreferences.clear()
+        desktopPasswords.clear()
+        PlaybackService.desktopPairingChanged()
         currentRemote = null
         pendingRemoteUrl = null
         CookieManager.getInstance().flush()
@@ -651,6 +668,11 @@ class MainActivity : Activity() {
         @Deprecated("Still called by old WebView versions")
         override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
             handleRemoteNavigation(Uri.parse(url))
+
+        override fun onPageFinished(view: WebView, url: String) {
+            super.onPageFinished(view, url)
+            captureDesktopPassword(view)
+        }
 
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
             super.onPageStarted(view, url, favicon)
@@ -937,6 +959,11 @@ class MainActivity : Activity() {
         }
         currentRemote = link.base
         remotePreferences.save(link.base)
+        // The old password is for the old pairing either way; a link
+        // without one is followed by a PIN login on the page.
+        val password = RemoteLinks.pairingPassword(link.openUrl)
+        if (password != null) desktopPasswords.save(password) else desktopPasswords.clear()
+        PlaybackService.desktopPairingChanged()
         pendingRemoteUrl = link.openUrl
         // A fresh pairing always starts from a fresh page: the pairing
         // fragment is a hash, and loading it into a document that is
@@ -944,6 +971,27 @@ class MainActivity : Activity() {
         // page's own consumePairingLink() would never run.
         destroyRemoteView()
         showDesktopRemote()
+    }
+
+    /** Copies the password the remote page keeps in its own storage to the
+     * app's, for the desktop link in PlaybackService. Covers a PIN login
+     * and a pairing made before the app kept a copy itself. */
+    private fun captureDesktopPassword(view: WebView?) {
+        val base = currentRemote ?: return
+        val shown = view?.url ?: return
+        if (!ServerAddresses.isSameOrigin(base, shown)) return
+        view.evaluateJavascript(READ_REMOTE_PASSWORD) { result ->
+            val password = try {
+                org.json.JSONArray("[$result]").let { if (it.isNull(0)) null else it.optString(0) }
+            } catch (_: Exception) {
+                null
+            }
+            if (password.isNullOrEmpty() || currentRemote != base) return@evaluateJavascript
+            if (password != desktopPasswords.load()) {
+                desktopPasswords.save(password)
+                PlaybackService.desktopPairingChanged()
+            }
+        }
     }
 
     private fun destroyRemoteView() {
@@ -1394,6 +1442,10 @@ class MainActivity : Activity() {
     companion object {
         private const val TAG = "BeaconMain"
         private const val BRIDGE_NAME = "BeaconAndroid"
+
+        // The key is the remote page's own (connect/static/remote/js/api.js).
+        private const val READ_REMOTE_PASSWORD =
+            "(function(){try{return localStorage.getItem('beacon_remote_password')}catch(e){return null}})()"
         private const val NOTIFICATION_REQUEST = 1
         private const val MENU_RETRY = 1
         private const val MENU_CHANGE = 2

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Android app: while you control your computer from the phone, the phone's media notification, lock screen, headset buttons and volume keys control the computer too, as they do for music the phone plays itself
+
 ### Fixed
 
 - A Chromecast, Sonos or DLNA speaker now shows the album cover when the music server is one it cannot reach itself, such as one behind a VPN or known only by a name your own network does not resolve. The cover comes from Beacon now, like the music does
@@ -56,6 +60,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Copy buttons, such as the one for a party's invite link, now say that copying needs https when Beacon is opened over plain http, instead of doing nothing
 - The phone Remote's tabs show what they had at once when you come back to them, instead of loading again first
 - On Jellyfin, the A-Z letters in the album and artist lists follow each name's sort name, so "The Beatles" is filed under B as on Navidrome
+
 ## [1.14.16] - 2026-12-07
 
 ### Changed

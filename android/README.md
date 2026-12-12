@@ -49,7 +49,6 @@ docker run --rm --user "$(id -u):$(id -g)" \
   bash -lc "./gradlew --no-daemon assembleDebug testDebugUnitTest lint"
 ```
 
-
 ## Local test builds
 
 For trying a change on a phone without a GitHub release:
@@ -156,9 +155,10 @@ shortcut.
 **More → Control desktop** in the app's own UI, or the **Control desktop**
 long-press shortcut, switches to the remote-control page of the Beacon desktop
 app on your computer. Pair it the first time by scanning the QR code in the
-computer's Settings → Remote control, or by pasting its link; only the base
-address is stored on the phone - the pairing password is kept by the remote
-page itself, in its own web storage. A long-press on the Beacon logo in
+computer's Settings → Remote control, or by pasting its link. The remote
+page keeps the pairing password in its own web storage; the app keeps a
+second copy, encrypted with a key in the phone's keystore, for its own
+connection to the desktop (below). A long-press on the Beacon logo in
 either page's top bar switches between the two (the remote page gets a
 one-method `BeaconAppSwitch` interface for that, never the player bridge); a
 badge on the logo shows which side is on screen. The back button also returns
@@ -170,3 +170,22 @@ stored pairing. Turning Remote control off on the computer leaves the phone
 using a stale password; the remote page then shows its own PIN screen, which
 is fine.
 
+### The desktop in the media notification
+
+While the phone itself is not playing, the media notification, lock screen,
+headset buttons and volume keys follow the desktop as soon as it plays:
+play/pause, next/previous, seeking, the heart, and the volume keys move the
+desktop's volume (or its cast speaker's, as the remote page's slider does)
+in 5 % steps. The phone's own playback always takes the session back.
+
+The page cannot do this with the screen off, so `PlaybackService` listens
+to the desktop itself (`DesktopLink`: `GET /remote/events?compact=1`, which
+leaves out the queue and sends position-only changes at most every 5 s, and
+`POST /remote/command`), and shows it through a second Media3 player
+(`DesktopPlayer`) that declares itself remote playback. The stream runs
+while the app is on screen, or while the notification shows the desktop and
+it played (or was pressed) in the last 10 minutes.
+
+Not yet verified on a phone: the volume keys with the screen off or the app
+in the background (Android 12 and later limit them for remote sessions), and
+how quickly the lock screen catches up after the phone has slept.

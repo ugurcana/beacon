@@ -106,6 +106,22 @@ object RemoteLinks {
         return valid("$scheme://$authority$REMOTE_PATH", fragment)
     }
 
+    /** The password a pairing link carries in its fragment
+     * (`#/pair?password=...`), for the app's own connection to the desktop.
+     * The page stores its own copy when it loads the link. */
+    fun pairingPassword(openUrl: String): String? {
+        val fragment = openUrl.substringAfter('#', "")
+        if (!fragment.startsWith(PAIR_PREFIX)) return null
+        val raw = fragment.removePrefix(PAIR_PREFIX).substringBefore('&')
+        return try {
+            java.net.URLDecoder.decode(raw, "UTF-8").takeIf { it.isNotEmpty() }
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private const val PAIR_PREFIX = "/pair?password="
+
     /** The origin as a browser names it: scheme, host (an IPv6 literal in
      * brackets) and the port written out. ServerAddresses.originOf() spells
      * an IPv6 literal without its brackets - fine for comparing two

@@ -249,9 +249,67 @@ async def _broadcast_phone_count() -> None:
     await remote.command_bus.broadcast({"kind": "phones", "count": remote.phone_count})
 
 
+# What a phone's media notification needs of a snapshot, for
+# GET /remote/events?compact=1 - the Android app's background listener.
+# A full snapshot carries the whole queue and is pushed several times a
+# second while a song plays (every position tick); a phone in a pocket
+# would download and parse all of it with the screen off.
+COMPACT_SNAPSHOT_KEYS = (
+    "playing",
+    "position",
+    "duration",
+    "volume",
+    "device_volume",
+    "casting",
+    "current_song",
+    "radio",
+    "favorites_supported",
+    "interrupted",
+)
+
+# A compact listener extrapolates the position itself, so a snapshot that
+# moved nothing but the clock is sent only this often - or at once when the
+# position stops matching that extrapolation (a seek, a stall).
+COMPACT_POSITION_INTERVAL = 5.0
+COMPACT_POSITION_TOLERANCE = 1.5
+
+
+def compact_snapshot(snapshot: dict) -> dict:
+    return {key: snapshot[key] for key in COMPACT_SNAPSHOT_KEYS if key in snapshot}
+
+
+class CompactThrottle:
+    """Decides which compact snapshots are worth sending."""
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._last: dict | None = None
+        self._sent_at = 0.0
+
+    def admit(self, compact: dict) -> bool:
+        now = self._clock()
+        last = self._last
+        if last is not None:
+            rest = {k: v for k, v in compact.items() if k != "position"}
+            last_rest = {k: v for k, v in last.items() if k != "position"}
+            if rest == last_rest and now - self._sent_at < COMPACT_POSITION_INTERVAL:
+                elapsed = now - self._sent_at if last.get("playing") else 0.0
+                expected = _number(last.get("position")) + elapsed
+                if abs(_number(compact.get("position")) - expected) <= COMPACT_POSITION_TOLERANCE:
+                    return False
+        self._last = compact
+        self._sent_at = now
+        return True
+
+
+def _number(value) -> float:
+    return float(value) if isinstance(value, int | float) else 0.0
+
+
 @router.get("/events")
-async def phone_events(_: None = Depends(require_remote_password)):
+async def phone_events(_: None = Depends(require_remote_password), compact: bool = False):
     queue = remote.event_bus.subscribe()
+    throttle = CompactThrottle() if compact else None
 
     # How many phones are on the line, told to the desktop as it changes.
     # An open stream is the only sign of a phone this backend has: the QR
@@ -272,10 +330,18 @@ async def phone_events(_: None = Depends(require_remote_password)):
     async def generator():
         try:
             yield "retry: 2000\n\n"
-            yield f"data: {json.dumps(remote.snapshot)}\n\n"
+            first = remote.snapshot
+            if throttle is not None:
+                first = compact_snapshot(first)
+                throttle.admit(first)
+            yield f"data: {json.dumps(first)}\n\n"
             while True:
                 try:
                     payload = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    if throttle is not None:
+                        payload = compact_snapshot(payload)
+                        if not throttle.admit(payload):
+                            continue
                     yield f"data: {json.dumps(payload)}\n\n"
                 except TimeoutError:
                     yield ": heartbeat\n\n"

@@ -114,4 +114,14 @@ class RemoteLinkTest {
         invalid("192.168.1.10:0")
         invalid("192.168.1.10:70000")
     }
+
+    @Test
+    fun `reads the password a pairing link carries, decoded`() {
+        assertEquals(
+            "s3cr+t",
+            RemoteLinks.pairingPassword("http://192.168.1.10:7070/remote/app/#/pair?password=s3cr%2Bt"),
+        )
+        assertEquals(null, RemoteLinks.pairingPassword("http://192.168.1.10:7070/remote/app/"))
+        assertEquals(null, RemoteLinks.pairingPassword("http://192.168.1.10:7070/remote/app/#/pair?password="))
+    }
 }

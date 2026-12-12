@@ -4,6 +4,8 @@
 
 import { locale, t } from './i18n.js';
 
+// The Android app reads this key too (MainActivity's READ_REMOTE_PASSWORD),
+// for its own background connection to the desktop.
 const STORAGE_KEY = 'beacon_remote_password';
 
 const LOGIN_ERRORS = {
