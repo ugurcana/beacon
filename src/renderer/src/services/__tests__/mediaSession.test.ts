@@ -1,26 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { reactive } from 'vue'
+import { reactive, nextTick } from 'vue'
 
-const playback = reactive({
-  currentSong: null as { id: string; title: string } | null,
-  radioStation: null as { name: string } | null,
-  duration: 0,
-  localPosition: 0,
-  isPlaying: false,
-  playPrevious: vi.fn(),
-  playNext: vi.fn(),
-  seek: vi.fn(),
-  togglePlay: vi.fn(),
-})
-let notify: () => void = () => {}
+// Fresh for each test: the watchers an earlier test started stay on its
+// own object instead of reporting this test's changes as well.
+function freshPlayback() {
+  return reactive({
+    currentSong: null as { id: string; title: string } | null,
+    radioStation: null as { name: string } | null,
+    duration: 0,
+    localPosition: 0,
+    isPlaying: false,
+    playPrevious: vi.fn(),
+    playNext: vi.fn(),
+    seek: vi.fn(),
+    togglePlay: vi.fn(),
+  })
+}
+let playback = freshPlayback()
 
 vi.mock('@/stores/playback', () => ({
   usePlaybackStore: () =>
-    Object.assign(playback, {
-      $subscribe: (callback: () => void) => {
-        notify = callback
-      },
-    }),
+    // The code watches $state; the fake is reactive, so changing it is
+    // what notifies, after a tick.
+    Object.assign(playback, { $state: playback }),
 }))
 vi.mock('@/stores/radioMetadata', () => ({ useRadioMetadataStore: () => ({ nowPlaying: null }) }))
 vi.mock('@/stores/library', () => ({
@@ -36,13 +38,14 @@ async function start(): Promise<void> {
   initMediaSession()
 }
 
-function tick(seconds: number, position: number): void {
+async function tick(seconds: number, position: number): Promise<void> {
   now += seconds * 1000
   playback.localPosition = position
-  notify()
+  await nextTick()
 }
 
 beforeEach(() => {
+  playback = freshPlayback()
   now = 0
   vi.spyOn(performance, 'now').mockImplementation(() => now)
   vi.stubGlobal('MediaMetadata', class {})
@@ -78,16 +81,16 @@ describe('lock-screen position', () => {
 
   it('leaves ordinary playback to the OS to extrapolate', async () => {
     await start()
-    tick(1, 1)
-    tick(1, 2)
-    tick(0.25, 2.25)
+    await tick(1, 1)
+    await tick(1, 2)
+    await tick(0.25, 2.25)
 
     expect(setPositionState).toHaveBeenCalledTimes(1)
   })
 
   it('reports a seek', async () => {
     await start()
-    tick(1, 90)
+    await tick(1, 90)
 
     expect(setPositionState).toHaveBeenLastCalledWith({
       duration: 240,
@@ -98,10 +101,10 @@ describe('lock-screen position', () => {
 
   it('reports pausing, so a paused position is not extrapolated onwards', async () => {
     await start()
-    tick(1, 1)
+    await tick(1, 1)
     playback.isPlaying = false
-    tick(0.5, 1.5)
-    tick(5, 1.5)
+    await tick(0.5, 1.5)
+    await tick(5, 1.5)
 
     expect(setPositionState).toHaveBeenCalledTimes(2)
     expect(setPositionState).toHaveBeenLastCalledWith({
@@ -115,7 +118,7 @@ describe('lock-screen position', () => {
     await start()
     playback.currentSong = { id: 'b', title: 'B' }
     playback.duration = 180
-    tick(0, 0)
+    await tick(0, 0)
 
     expect(setPositionState).toHaveBeenLastCalledWith({
       duration: 180,
@@ -128,14 +131,14 @@ describe('lock-screen position', () => {
     await start()
     playback.currentSong = null
     playback.radioStation = { name: 'Station' }
-    notify()
+    await nextTick()
 
     expect(setPositionState).toHaveBeenLastCalledWith()
   })
 
   it('keeps a position past the known length inside it, which the OS would reject', async () => {
     await start()
-    tick(1, 245)
+    await tick(1, 245)
 
     expect(setPositionState).toHaveBeenLastCalledWith({
       duration: 240,

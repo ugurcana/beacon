@@ -9,6 +9,7 @@
  * Callers: the store itself (restoreFromStorage()/persistNow()) and
  * stores/auth.ts's logout, which clears the snapshot. */
 
+import { toRaw } from 'vue'
 import type { RadioGroup, RadioStation, Song } from '@/types/library'
 import type { ReplayGainMode } from '@/services/replayGain'
 import { accountScopedKey } from '@/services/accountKey'
@@ -52,9 +53,31 @@ export function loadPersisted(): PersistedPlaybackState | null {
   }
 }
 
+// Both queues as JSON, kept between writes: they are most of the snapshot
+// (1.4 MB for a 1,227-song queue, 80 ms to serialise on a phone), and a
+// write while playing is usually for the position alone. Made again for
+// other arrays, or after markQueuesChanged() for a change made in place.
+let queuesJson: string | null = null
+let queuesJsonOf: [Song[], Song[]] | null = null
+
+/** A queue changed in place: the next save serialises them again. */
+export function markQueuesChanged(): void {
+  queuesJson = null
+}
+
 export function savePersisted(snapshot: PersistedPlaybackState): void {
+  const { queue, originalQueue, ...rest } = snapshot
+  const arrays: [Song[], Song[]] = [toRaw(queue), toRaw(originalQueue)]
+  if (queuesJson === null || queuesJsonOf?.[0] !== arrays[0] || queuesJsonOf[1] !== arrays[1]) {
+    queuesJson = JSON.stringify({ queue, originalQueue }).slice(1, -1)
+    queuesJsonOf = arrays
+  }
+  const head = JSON.stringify(rest).slice(1, -1)
   try {
-    localStorage.setItem(accountScopedKey(PERSIST_KEY), JSON.stringify(snapshot))
+    localStorage.setItem(
+      accountScopedKey(PERSIST_KEY),
+      head ? `{${head},${queuesJson}}` : `{${queuesJson}}`,
+    )
   } catch {
     // Storage full/unavailable — losing resume-on-reload is an acceptable
     // degradation, not worth surfacing to the user.

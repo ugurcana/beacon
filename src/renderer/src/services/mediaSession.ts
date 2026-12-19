@@ -1,4 +1,5 @@
 import { usePlaybackStore } from '@/stores/playback'
+import { onStateChange } from '@/stores/playback/watchState'
 import { useRadioMetadataStore } from '@/stores/radioMetadata'
 import { useLibraryStore } from '@/stores/library'
 import { isAndroidApp } from './platform'
@@ -214,15 +215,12 @@ export function initMediaSession(): void {
   // which itself runs inside App.vue's created(); an attached subscription
   // would be dropped with that component instance and never restored, so
   // the OS media widget would freeze on whatever it last showed.
-  playback.$subscribe(
-    () => {
-      updateMetadata()
-      updatePlaybackState()
-      updateQueueHandlers()
-      updatePositionState()
-    },
-    { detached: true },
-  )
+  onStateChange(playback, () => {
+    updateMetadata()
+    updatePlaybackState()
+    updateQueueHandlers()
+    updatePositionState()
+  }, [() => playback.currentSong])
   updateMetadata()
   updatePlaybackState()
   updateQueueHandlers()
@@ -282,12 +280,14 @@ function initAndroidMediaSession(): void {
     }
   })
 
-  playback.$subscribe(
+  onStateChange(
+    playback,
     () => {
       updateAndroidMetadata()
       updateAndroidCommands()
     },
-    { detached: true },
+    // The heart in the notification is the song's own `starred`.
+    [() => playback.currentSong],
   )
   // A station's title and cover live in their own store and change without
   // the playback store noticing.

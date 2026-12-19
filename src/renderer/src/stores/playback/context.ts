@@ -63,5 +63,5 @@ export interface PlaybackContext
     SettingsActions,
     Pick<
       _StoreWithState<'playback', PlaybackState, PlaybackGetters, PlaybackActions>,
-      '$subscribe' | '$reset'
+      '$state' | '$subscribe' | '$reset'
     > {}

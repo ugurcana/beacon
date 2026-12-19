@@ -1,37 +1,39 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { reactive } from 'vue'
+import { reactive, nextTick } from 'vue'
 
-const playback = reactive({
-  currentSong: null as {
-    id: string
-    title: string
-    artist: string
-    album: string
-    duration: number
-    coverArtId: string
-    starred: boolean
-  } | null,
-  radioStation: null as { name: string; homePageUrl?: string | null } | null,
-  duration: 0,
-  localPosition: 0,
-  isPlaying: false,
-  hasNext: false,
-  hasPrevious: false,
-  radioGroupActive: false,
-  playPrevious: vi.fn(),
-  playNext: vi.fn(),
-  seek: vi.fn(),
-  togglePlay: vi.fn(),
-})
-let notify: () => void = () => {}
+// Fresh for each test: the watchers an earlier test started stay on its
+// own object instead of reporting this test's changes as well.
+function freshPlayback() {
+  return reactive({
+    currentSong: null as {
+      id: string
+      title: string
+      artist: string
+      album: string
+      duration: number
+      coverArtId: string
+      starred: boolean
+    } | null,
+    radioStation: null as { name: string; homePageUrl?: string | null } | null,
+    duration: 0,
+    localPosition: 0,
+    isPlaying: false,
+    hasNext: false,
+    hasPrevious: false,
+    radioGroupActive: false,
+    playPrevious: vi.fn(),
+    playNext: vi.fn(),
+    seek: vi.fn(),
+    togglePlay: vi.fn(),
+  })
+}
+let playback = freshPlayback()
 
 vi.mock('@/stores/playback', () => ({
   usePlaybackStore: () =>
-    Object.assign(playback, {
-      $subscribe: (callback: () => void) => {
-        notify = callback
-      },
-    }),
+    // The code watches $state; the fake is reactive, so changing it is
+    // what notifies, after a tick.
+    Object.assign(playback, { $state: playback }),
 }))
 const radioMeta = {
   nowPlaying: null as string | null,
@@ -73,6 +75,7 @@ async function start() {
 }
 
 beforeEach(() => {
+  playback = freshPlayback()
   vi.clearAllMocks()
   window.BeaconAndroid = bridge as unknown as Window['BeaconAndroid']
   Object.assign(playback, {
@@ -160,7 +163,7 @@ describe('Android media session', () => {
 
     playback.hasNext = false
     playback.hasPrevious = true
-    notify()
+    await nextTick()
 
     expect(JSON.parse(bridge.setAvailableCommands.mock.calls.at(-1)![0])).toEqual({
       next: false,
@@ -216,7 +219,7 @@ describe('Android media session', () => {
     expect(lastMetadata().favorite).toBe(false)
 
     playback.currentSong!.starred = true
-    notify()
+    await nextTick()
 
     expect(lastMetadata().favorite).toBe(true)
   })
@@ -229,7 +232,7 @@ describe('Android media session', () => {
     capabilities.favorites = true
     playback.currentSong = null
     playback.radioStation = { name: 'A station' }
-    notify()
+    await nextTick()
     expect(lastMetadata().favorite).toBeNull()
   })
 

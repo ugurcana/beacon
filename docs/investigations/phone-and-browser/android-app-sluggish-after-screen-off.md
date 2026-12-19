@@ -1,35 +1,100 @@
-# open - Android app: sluggish for a while after a long time with the screen off
+# FIXED - Android app: sluggish for a while after a long time with the screen off
 
-**Open since 2026-12-06, seen once, not measured.** A playlist had played for
-about 15 minutes with the screen off. On unlocking, with the app already on
-screen, the heart on Now Playing seemed to do nothing for several presses,
-and opening an artist took a few seconds. A few minutes later everything was
-quick again. The favorite had been saved.
+**Opened 2026-12-06, seen once. Measured and fixed 2026-12-19.** A playlist
+had played for about 15 minutes with the screen off. On unlocking, with the
+app already on screen, the heart on Now Playing seemed to do nothing for
+several presses, and opening an artist took a few seconds. A few minutes
+later everything was quick again. The user's own description later was
+"sluggish at times, not always - the slowdowns usually come later".
 
-## Part of it is understood
+## The heart
 
 The heart waited for two round trips - the favorite, then a reload of every
 starred artist, album and song - before it changed, so on a slow moment it
 looked dead and was pressed again. A heart now changes at once and later
 presses are sent in order (`toggleFavorite()` in `stores/library.ts`).
-That explains the heart, not the artist page.
 
-## Theory, not checked
+## The cause: the page used a whole CPU core while playing
 
-What [the radio title case](android-radio-title-frozen-screen-off.md)
-showed: with the screen off the hidden page's network answers and timers are
-held back. After 15 minutes, unlocking would hand the page everything at once
-- answers to whatever it asked while hidden (scrobbles, the periodic queue
-save, a track change's lookups) and the throttled timers - while the
-return-to-view refreshes start at the same moment (`refreshOnReturn()` in
-`services/accountScopedStores.ts`, `checkServerQueue()` in
-`services/playback/serverQueueSync.ts`). New requests would queue behind that.
+Measured on a Pixel 9a (Android 17, WebView 159) over wireless `adb`, the app
+in the background, playing a 1,227-song queue, nothing on screen:
 
-## How to measure it
+| | before | after |
+| --- | --- | --- |
+| WebView renderer process, `top` | 80-110% of a core | 7-10% |
+| Renderer CPU time | 4 min 19 s in 5 min 30 s | 3.8 s in 60 s |
+| Page task time (DevTools `Performance.getMetrics`) | 14.7 s per 15 s | 3.8 s per 15 s |
+| App process (ExoPlayer, AAC decode, bridge) | ~13-18% | ~13% (unchanged, normal) |
 
-Wireless `adb` and DevTools on the app's WebView, as for the radio title
-case: play a playlist with the screen off for 15 minutes, start a Network and
-Performance recording just before unlocking, then open an artist. What to
-read: how many requests are in flight at the moment of unlocking, how long
-the artist page's own requests wait before they start (stalled/queueing
-time), and how long the main thread stays busy.
+`dumpsys gfxinfo` showed no frames drawn, so it was script, not rendering.
+A CPU profile put ~11 of the 15 s in Vue's `traverse()` (`ownKeys`/`get`/
+`track` under a watcher's `run`), and 0.4 s in `persistNow`.
+
+Pinia's `$subscribe` is a **deep** watch of the store's whole state. The
+playback store holds the queue twice (`queue`, and `originalQueue` for
+unshuffling) - 1.4 MB of state at 26 fields a song - and its position
+changes four times a second from the app's ticks (`PROGRESS_INTERVAL_MS`).
+Three always-on subscribers - `persistOnChange()` and both `mediaSession.ts`
+paths - each walked every field of every song on every tick. The debounce in
+`persistOnChange()` limited the writes, not the walk. The longer the queue,
+the slower the phone: a cost that grew with use, which is the "later".
+
+On top of that, `persistNow()` serialised the full 1.4 MB snapshot once a
+second while playing (80 ms of `JSON.stringify` on the phone).
+
+Fix (2026-12-19):
+
+- `stores/playback/watchState.ts` `onStateChange()` replaces those three
+  `$subscribe` calls: a watch of `$state` two levels deep (the fields, and
+  the items of lists - a queue's order and length - not each song's own
+  fields), plus a deep watch of `currentSong` where the notification's heart
+  needs the song's `starred`.
+- `persistence.ts` keeps both queues' JSON between writes, made again for new
+  arrays or after `markQueuesChanged()` (a one-level watch of both queues).
+
+`stores/remoteControl.ts` and `stores/party.ts` still use `$subscribe` on the
+playback store. They only run with the remote or party mode on.
+
+## Returning to the app, after the fix
+
+Recorded 90 s around an unlock after a long time off screen (page kept, not
+reloaded): ~20 requests at the moment of return, all answered within 1.4 s
+except outside lookups (lyrics 3.4 s, artist pictures 4 s), which nothing
+waits on. 250 ms of script in the first second, then 100-200 ms a second -
+mostly Now Playing's canvas. Longest task 177 ms. The heart: 101 ms for
+`star`, 96 ms for the starred reload. Scrolling the 1,227-song queue was the
+busiest stretch (400-650 ms of script a second, a dozen cover-art batches),
+still without a visible stutter.
+
+Left over, small: the snapshot is still written whole (one 1.4 MB `setItem`
+a second while playing, ~250 ms in the first 10 s after return);
+`getPlayQueueByIndex` fetched 7 times in 90 s, sometimes twice within
+100 ms; lyrics and song details fetched twice at once on return.
+
+## Ruled out
+
+- **Everything the hidden page was denied arriving at once on unlock** (the
+  first theory, from the radio title case). The recording after the fix shows
+  the return's requests finishing in about a second and a half. The pile-up
+  was never measured before the fix, so it may have added to it then, but it
+  was not the cause.
+- **The app's native side.** Per thread over 60 s: `MediaCodec_loop` (AAC
+  decode) 3.1 s, `ExoPlayer:Playback` 2.3 s, binder 1.1 s, the main thread
+  with the bridge 0.45 s. Ordinary playback.
+
+## Why the test suite did not catch it
+
+It is a cost, not a wrong answer: every subscriber still did the right thing,
+only too often over too much. The unit tests mock the store with a few
+fields and a short queue, and jsdom has no CPU budget. What found it was a
+profile on the phone with a real library.
+
+## How it was measured
+
+Wireless `adb` from a container (`adb pair`, then `adb connect` on the
+*connect* port - pairing on that port fails with "protocol fault"). `top -H`
+and `ps -o TIME+` deltas for CPU, `dumpsys gfxinfo` for frames. DevTools on a
+dev build (`scripts/android-dev-build.sh`) through
+`adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>`, driven
+from a small CDP script: `Profiler.start/stop`, `Performance.getMetrics`,
+`Network.*` events, and a `visibilitychange` binding to mark the return.

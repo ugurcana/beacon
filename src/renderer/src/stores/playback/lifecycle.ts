@@ -1,5 +1,7 @@
 /** Starting up, restoring the last session, saving, and logging out. */
+import { effectScope, watch } from 'vue'
 import { getAudioEngine } from '@/services/audioEngine'
+import { onStateChange } from './watchState'
 import { load as loadStreamQuality } from '@/services/streamQuality'
 import { useAuthStore } from '../auth'
 import { useConnectStore } from '../connect'
@@ -16,6 +18,7 @@ import { isBackingOff, pollingAllowed } from '@/services/connect/pollGate'
 import { isAndroidApp } from '@/services/platform'
 import {
   loadPersisted,
+  markQueuesChanged,
   readSessionWasPlaying,
   savePersisted,
   writeSessionWasPlaying,
@@ -386,21 +389,20 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     // recent to resume from. Debounced — this fires on every playback
     // mutation, including the ~4x/sec local position tick, so writing on
     // every single one would spam localStorage for no benefit.
-    // detached: true — this must outlive whatever component happened to
-    // call init() (App.vue never unmounts in practice, but this shouldn't
-    // depend on that).
-    this.$subscribe(
-      () => {
-        if (persistTimer) return
-        persistTimer = setTimeout(() => {
-          persistTimer = null
-          // Signing in names the account before it is in: written then,
-          // the store's empty boot state would land on that account's
-          // snapshot just before reloadAccountScoped() reads it back.
-          if (useAuthStore().authenticated) this.persistNow()
-        }, 1000)
-      },
-      { detached: true },
+    onStateChange(this, () => {
+      if (persistTimer) return
+      persistTimer = setTimeout(() => {
+        persistTimer = null
+        // Signing in names the account before it is in: written then,
+        // the store's empty boot state would land on that account's
+        // snapshot just before reloadAccountScoped() reads it back.
+        if (useAuthStore().authenticated) this.persistNow()
+      }, 1000)
+    })
+    // Only a change to either queue makes persistNow() serialise them
+    // again; the position alone reuses the last text of them.
+    effectScope(true).run(() =>
+      watch([() => this.queue, () => this.originalQueue], markQueuesChanged, { deep: 1 }),
     )
   },
 

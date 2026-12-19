@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The Android app no longer slows down the longer it plays: with a long queue it used a whole processor core in the background, which made the app sluggish when you came back to it and cost battery. It now does a small fraction of that work
+
+### Changed
+
+- The app opens faster after it was closed, in the Android app and in a browser: the parts of the page that never change are kept on the device instead of being fetched or checked again each time
+
 ## [2.0.1] - 2026-12-19
 
 ### Added
