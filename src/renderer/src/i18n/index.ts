@@ -1,9 +1,5 @@
 import { createI18n } from 'vue-i18n'
-import de from './locales/de'
 import en from './locales/en'
-import es from './locales/es'
-import fr from './locales/fr'
-import it from './locales/it'
 
 export const SUPPORTED_LOCALES = ['de', 'en', 'es', 'fr', 'it'] as const
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number]
@@ -39,17 +35,58 @@ function detectLocale(): SupportedLocale {
   return parseLocale(localStorage.getItem(LOCALE_STORAGE_KEY)) ?? browserLocale()
 }
 
+// Only English is in the startup bundle: it is the fallback, and each other
+// language is ~140 KB of source that a phone would otherwise parse on every
+// cold start to show none of it. The rest load when first asked for.
+type LocaleMessages = typeof en
+const LOADERS: Record<
+  Exclude<SupportedLocale, 'en'>,
+  () => Promise<{ default: LocaleMessages }>
+> = {
+  de: () => import('./locales/de'),
+  es: () => import('./locales/es'),
+  fr: () => import('./locales/fr'),
+  it: () => import('./locales/it'),
+}
+const loaded = new Set<SupportedLocale>(['en'])
+
+/** The language asked for last. getLocale() answers with it at once, so
+ * the settings and the stored preference never wait on a download; the
+ * page itself switches when the words have arrived. */
+let wanted: SupportedLocale = detectLocale()
+
 export const i18n = createI18n({
   legacy: true,
   globalInjection: true,
-  locale: detectLocale(),
+  locale: 'en',
   fallbackLocale: 'en',
-  messages: { de, en, es, fr, it },
+  // Typed with every language, so locale may name one not yet loaded.
+  messages: { en } as Partial<Record<SupportedLocale, LocaleMessages>>,
 })
 
+/** Makes a language's words available, for the page or for one call that
+ * names its own locale (the phone remote's labels). */
+export async function loadLocaleMessages(locale: SupportedLocale): Promise<void> {
+  if (loaded.has(locale)) return
+  const { default: messages } = await LOADERS[locale as Exclude<SupportedLocale, 'en'>]()
+  i18n.global.setLocaleMessage(locale, messages)
+  loaded.add(locale)
+}
+
 /** Switches the live language without remembering or syncing it — see
- * services/localeSetting.ts for the callers that also persist. */
-export function applyLocale(locale: SupportedLocale): void {
+ * services/localeSetting.ts for the callers that also persist. Resolves
+ * once the page shows it; a later call wins over one still loading. */
+export async function applyLocale(locale: SupportedLocale): Promise<void> {
+  wanted = locale
+  try {
+    await loadLocaleMessages(locale)
+  } catch {
+    // The chunk did not arrive (offline, or a redeploy removed it): stay in
+    // the language on screen rather than claim one that is not there.
+    if (wanted === locale) wanted = i18n.global.locale as unknown as SupportedLocale
+    return
+  }
+  if (wanted !== locale) return
   // legacy:true means i18n.global is a Composer-like instance whose
   // `.locale` is a plain string, not a Ref (that's only the composition-mode shape).
   ;(i18n.global.locale as unknown as string) = locale
@@ -57,5 +94,5 @@ export function applyLocale(locale: SupportedLocale): void {
 }
 
 export function getLocale(): SupportedLocale {
-  return i18n.global.locale as unknown as SupportedLocale
+  return wanted
 }

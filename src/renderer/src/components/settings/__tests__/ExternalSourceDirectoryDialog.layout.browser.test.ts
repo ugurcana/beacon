@@ -77,7 +77,7 @@ describe('ExternalSourceDirectoryDialog layout', () => {
     const original = getLocale()
     try {
       for (const locale of SUPPORTED_LOCALES) {
-        applyLocale(locale)
+        await applyLocale(locale)
         const card = await open(390, 844)
         const body = card.querySelector('.v-card-text') as HTMLElement
         expect(body.scrollWidth, locale).toBeLessThanOrEqual(body.clientWidth)
@@ -91,7 +91,7 @@ describe('ExternalSourceDirectoryDialog layout', () => {
         document.body.innerHTML = ''
       }
     } finally {
-      applyLocale(original)
+      await applyLocale(original)
     }
   })
 

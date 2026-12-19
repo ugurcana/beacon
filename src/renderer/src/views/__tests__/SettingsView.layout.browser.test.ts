@@ -146,7 +146,7 @@ describe('SettingsView layout', () => {
     const original = getLocale()
     try {
       for (const locale of SUPPORTED_LOCALES) {
-        applyLocale(locale)
+        await applyLocale(locale)
         await mountSettings(1200)
         useExternalSourceStore().set({ may_configure: true, sources: [] })
         await showTab('library')
@@ -156,7 +156,7 @@ describe('SettingsView layout', () => {
         expect(new Set(actions.map((action) => Math.round(action.top))).size, locale).toBe(1)
       }
     } finally {
-      applyLocale(original)
+      await applyLocale(original)
     }
   })
 

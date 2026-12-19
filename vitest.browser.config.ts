@@ -22,6 +22,7 @@ export default defineConfig({
     plugins: [vue(), milkdropPresets()],
     test: {
         include: ['src/renderer/src/**/__tests__/**/*.browser.test.ts'],
+        setupFiles: ['src/renderer/src/__tests__/allLocales.ts'],
         browser: {
             enabled: true,
             provider: playwright(),

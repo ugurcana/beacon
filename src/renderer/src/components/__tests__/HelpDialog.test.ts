@@ -63,7 +63,7 @@ describe('HelpDialog', () => {
 
   // The pages are English, so the dialog around them is too.
   it('is in English whatever language the app is in', async () => {
-    applyLocale('de')
+    await applyLocale('de')
     try {
       await openOn('guides/own-library')
       const dialog = document.querySelector('.help-dialog')!.textContent!
@@ -71,7 +71,7 @@ describe('HelpDialog', () => {
       expect(dialog).toContain('Who reaches it')
       expect(dialog).not.toContain('Wer zugreift')
     } finally {
-      applyLocale('en')
+      await applyLocale('en')
     }
   })
 

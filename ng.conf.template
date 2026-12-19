@@ -37,6 +37,18 @@ server {
     try_files $uri $uri/ /index.html =404;
   }
 
+  # Vite names everything in /assets/ by its content hash, so a file there
+  # never changes under the same name: let clients keep it for good. Without
+  # this the Android app's WebView guessed a freshness and, after a cold
+  # start, re-checked or re-downloaded the multi-MB bundle, which over
+  # Tailscale meant round trips before the first screen. No fallback to
+  # index.html here: a missing chunk must 404, not cache HTML as JS forever.
+  location /assets/ {
+    root /usr/share/nginx/html;
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+  }
+
   # index.html isn't content-hashed, so nginx sends no Cache-Control for it
   # by default and the browser falls back to its own heuristic — meaning a
   # stale copy can outlive a redeploy for a while, referencing asset hashes

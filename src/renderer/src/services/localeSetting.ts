@@ -34,7 +34,7 @@ function persist(locale: SupportedLocale): void {
  * for accountScopedStores.ts's pull, where the value came from the server
  * in the first place. */
 export function adoptLocale(locale: SupportedLocale): void {
-  applyLocale(locale)
+  void applyLocale(locale)
   persist(locale)
 }
 
@@ -56,5 +56,5 @@ export function setLocale(locale: SupportedLocale): void {
 export function reloadLocaleForAccount(): void {
   const stored = parseLocale(localStorage.getItem(accountScopedKey(LOCALE_STORAGE_KEY)))
   const next = stored ?? browserLocale()
-  if (next !== getLocale()) applyLocale(next)
+  if (next !== getLocale()) void applyLocale(next)
 }

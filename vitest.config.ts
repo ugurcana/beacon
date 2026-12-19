@@ -25,7 +25,7 @@ export default defineConfig({
         // fail outright on the missing API, without checking anything
         // real).
         exclude: ['**/node_modules/**', '**/*.browser.test.ts'],
-        setupFiles: ['src/renderer/src/__tests__/setup.ts'],
+        setupFiles: ['src/renderer/src/__tests__/setup.ts', 'src/renderer/src/__tests__/allLocales.ts'],
         // From Node 25 on, Node has a localStorage of its own, and without a
         // storage file it reads as undefined. It then stands in for jsdom's,
         // and every test touching localStorage fails.

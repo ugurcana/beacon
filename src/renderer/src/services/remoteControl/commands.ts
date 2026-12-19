@@ -29,7 +29,7 @@ import { groupStations } from '@/services/library/radioGroups'
 import type { DeviceType, DiscoveredDevice } from '@/services/connect/types'
 import { faviconSizeStep, RADIO_FAVICON_CACHE_VERSION } from '@/services/connect/radio'
 import { matchesAllTerms } from '@/services/textSearch'
-import { getLocale, i18n, parseLocale } from '@/i18n'
+import { getLocale, i18n, loadLocaleMessages, parseLocale } from '@/i18n'
 import { loadAlbumSort } from '@/services/albumSort'
 import { loadArtistSort } from '@/services/artistSort'
 import { loadSongSort } from '@/services/library/songBrowse'
@@ -246,8 +246,11 @@ function toRemoteItem(view: LibraryTab, item: LibraryItem) {
 /** In the phone's language rather than the desktop's: the remote picks its
  * own (connect/static/remote/js/i18n.js), and every label sent from here
  * sits among its words. */
-function detailFormatFor(locale: unknown): DetailFormat {
+async function detailFormatFor(locale: unknown): Promise<DetailFormat> {
   const target = parseLocale(typeof locale === 'string' ? locale : null) ?? getLocale()
+  // Its words may not be loaded: only the desktop's own language is. If
+  // they fail to arrive, vue-i18n falls back to English.
+  await loadLocaleMessages(target).catch(() => {})
   const global = i18n.global as unknown as {
     t(
       key: string,
@@ -335,7 +338,7 @@ async function browseHalf(view: LibraryTab, payload: Record<string, unknown>) {
   const filters = readFilters(payload.filters, fields)
   const sorted = sortItems(view, whole, sort, ctx)
   const shown = filterList(view, sorted, filters, ctx)
-  const format = detailFormatFor(payload.locale)
+  const format = await detailFormatFor(payload.locale)
   const t = format.t
 
   const now = Date.now()

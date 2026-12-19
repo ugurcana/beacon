@@ -7,7 +7,7 @@ import '@mdi/font/css/materialdesignicons.css'
 import { createVuetify } from 'vuetify'
 
 import PartyGuestApp from './PartyGuestApp.vue'
-import { i18n } from '../i18n'
+import { applyLocale, getLocale, i18n } from '../i18n'
 import { emitter } from '../emitter'
 import { beaconTheme } from '../plugins/theme'
 
@@ -21,8 +21,6 @@ const vuetify = createVuetify({
   theme: { ...beaconTheme, cspNonce },
 })
 
-document.documentElement.setAttribute('lang', i18n.global.locale as unknown as string)
-
 const app = createApp(PartyGuestApp)
 const pinia = createPinia()
 app.use(pinia)
@@ -30,4 +28,5 @@ app.use(vuetify)
 app.use(i18n)
 // VisualizerBars reports reduced motion through the app's event bus.
 app.config.globalProperties.$emitter = emitter
-app.mount('#app')
+// After the guest's language has loaded, as in the app's own main.ts.
+void applyLocale(getLocale()).finally(() => app.mount('#app'))
