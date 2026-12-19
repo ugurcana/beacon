@@ -8,6 +8,7 @@
 import type { _StoreWithState } from 'pinia'
 import type { MixTransition } from '@/services/connect/types'
 import type { Song } from '@/types/library'
+import type { ReplayGainSettings } from '@/services/replayGain'
 import { buildCastMixPayload, buildCastQueuePayload } from '@/services/playback/castPayload'
 import type { PlaybackState, QueueMoveTarget } from './state'
 import type { LifecycleActions } from './lifecycle'
@@ -33,6 +34,7 @@ export interface PlaybackGetters {
   readonly hasPrevious: boolean
   readonly radioGroupActive: boolean
   readonly isCasting: boolean
+  readonly replayGainSettings: ReplayGainSettings
   readonly replayGainMultiplier: number
   readonly castQueuePayload: ReturnType<typeof buildCastQueuePayload>
   readonly castMixPayload: ReturnType<typeof buildCastMixPayload>

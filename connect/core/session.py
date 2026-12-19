@@ -21,9 +21,11 @@ from media import MediaClient, SubsonicClient
 
 from . import icy_metadata, local_mixes, radio_ads, radio_history, title_match
 from .claims import claims, is_remote
+from .device_art import device_art_url
 from .device_volume import pushes_volume
 from .local_address import on_default_address
 from .loop_health import peak_lag
+from .play_history import Account
 from .radio_position import RadioPositionTracker
 from .radio_relay import RadioRelay
 from .state import (
@@ -90,6 +92,8 @@ class SessionState:
         self.account_server_url: str = ""
         self.account_username: str = ""
         self.account_is_admin: bool = False
+        # False when the server did not say, which is not "no admin" to the UI.
+        self.account_role_known: bool = False
         # (server_type, url, username) as this login's renderer spells them:
         # what routes/account_settings.py files its settings under, which is
         # not the verified account above (that one prefers a server id).
@@ -668,6 +672,17 @@ class SessionRegistry:
 registry = SessionRegistry()
 
 
+def session_account(session: SessionState) -> Account | None:
+    """The account this session's listening history and settings are filed
+    under. None for a session the server gave no name for (possible on
+    Plex): with nothing to file it under, it has none."""
+    if not session.account_username:
+        return None
+    return Account(
+        session.account_server_type, session.account_server_url, session.account_username
+    )
+
+
 def holder_name(holder: str | None, target_type: str, name: str) -> str | None:
     """Who to show as holding a speaker: a local session's name, or the
     label another connect gave its claim (core/claims.py)."""
@@ -775,7 +790,7 @@ def compute_position(session: SessionState) -> float:
 def clock_position(session: SessionState) -> float:
     """Where to freeze the clock when playback stops: the song position,
     or for a mix its stream time - what its clock counts, and what a
-    resume maps back to a song (routes/mix_cast.py)."""
+    resume maps back to a song (core/mix_cast.py)."""
     st = session.state
     if st.mix is not None:
         return max(st.clock.elapsed(), 0.0) if st.is_streaming else st.clock.resume_offset
@@ -953,6 +968,7 @@ def build_status_dict(
     interrupted: bool = False,
     orphaned: bool = False,
     delivery_error: dict | None = None,
+    skipped_server: dict | None = None,
 ) -> dict:
     """Build the full status payload shared by /status and SSE /events.
 
@@ -979,7 +995,7 @@ def build_status_dict(
     reason differs: the device left, rather than being taken away. Not
     `interrupted`, whose offer to carry on has nothing left to act on by
     then: that resume re-dispatches active_delivery/current_track (see
-    routes/stream.py's _resume_after_interruption()), and a station has
+    core/stream_disconnect.py's resume_after_interruption()), and a station has
     neither.
 
     `delivery_error` is a fourth one of the same shape, for the one failure
@@ -987,7 +1003,10 @@ def build_status_dict(
     given and then reported on its own event channel that it isn't playing
     it (see routes/upnp.py). Same body delivery/errors.py builds for a
     failed dispatch, so the frontend has one thing to understand rather
-    than two."""
+    than two.
+
+    `skipped_server` is the fifth: the key and state of a linked server whose
+    songs the queue goes past (core/server_away.py)."""
     elapsed = compute_position(session)
     st = session.state
 
@@ -1013,12 +1032,18 @@ def build_status_dict(
         # preference of the *session*, and every client sharing it has to be
         # able to show the truth rather than whatever its own storage
         # happens to remember. Left out until 2026-08-28, which made the
-        # backend's own top-up (_maybe_autoplay_topup in routes/stream.py)
+        # backend's own top-up (maybe_autoplay_topup in core/queue_advance.py)
         # look like it ignored the setting: this value only ever changes on
         # /play and /queue, so a phone that had Autoplay off but only ever
         # sent transport commands never corrected it, watched the queue grow
         # anyway, and had no way to find out why.
         "autoplay_enabled": st.autoplay_enabled,
+        # The newest dispatch this session took (play_seq). A client numbers
+        # its next request above it: connect sets it from its own clock when
+        # it moves the queue itself (core/queue_jump.py), and a client whose
+        # clock runs behind would otherwise have its clicks dropped as stale
+        # until its clock caught up - Autoplay switching itself back off.
+        "play_seq": session.play_seq,
         # With transitions on: the song after the current one is settled in
         # the mix, so clients keep it where it is (stores/playback.ts's
         # lockedNextIndex).
@@ -1028,7 +1053,7 @@ def build_status_dict(
         # With transitions on: when the next song blends in, for clients to
         # show it coming (see MixEngine.transitions()).
         "transitions": st.mix.transitions() if st.mix is not None and st.preview is None else [],
-        # A preview over the queue (routes/mix_cast.py), which the queue
+        # A preview over the queue (core/mix_cast.py), which the queue
         # fields above do not show - see stores/playback.ts's preview.
         "preview": st.preview.describe() if st.preview is not None else None,
         "elapsed": elapsed,
@@ -1048,6 +1073,7 @@ def build_status_dict(
         "interrupted": interrupted,
         "orphaned": orphaned,
         "delivery_error": delivery_error,
+        "skipped_server": skipped_server,
     }
     for extra in STATUS_EXTRAS:
         status.update(extra(session))
@@ -1059,7 +1085,7 @@ async def mark_interrupted(session: SessionState) -> None:
     client watching this session.
 
     Lives here rather than next to either of its callers because it has
-    two: routes/stream.py's _mark_disconnected_if_not_reconnected(), for a
+    two: core/stream_disconnect.py's mark_disconnected_if_not_reconnected(), for a
     device that closed its GET /stream connection and never came back, and
     delivery/airplay.py, whose push to the device failed outright. The two
     arrive at the same conclusion by very different routes — one after a
@@ -1162,6 +1188,15 @@ async def check_claims(
         "error": "device_in_use",
         "owner": holder_name(owner, target_type, name) or "another session",
     }, []
+
+
+async def release_claims(target, session: SessionState) -> None:
+    """Release every (type, name) claim `target` holds for `session` — used
+    when a delivery's play() raises right after the claim was granted, so a
+    failed dispatch doesn't leave the device locked to this session
+    (device_in_use for everyone else) with nothing actually playing on it."""
+    for target_type, name in list_target_pairs(target):
+        await claims.release(target_type, name, session.session_id)
 
 
 def check_ownership(target_type: str, name: str, session: SessionState) -> dict | None:
@@ -1298,6 +1333,48 @@ def current_stream_dispatch(session: SessionState) -> tuple[str, str]:
     return stream_url(session.session_id, content_type), content_type
 
 
+def _current_track_play_args(
+    session: SessionState,
+) -> tuple[str, str, str | None, float | None, str]:
+    """Return (title, artist, album_art_url, duration, album) for the current
+    track, used when restarting the stream (resume/seek) so Now-Playing
+    metadata isn't lost. album_art_url is fetched directly by the cast
+    device (Sonos/Chromecast/AirPlay/DLNA), not the browser, so it points
+    at Beacon, which the device can always reach (core/device_art.py)."""
+    track = session.state.current_track
+    if not track:
+        return "Connect", "", None, None, ""
+    return (
+        track.title,
+        track.artist,
+        device_art_url(session.media, track.cover_art_id),
+        float(track.duration),
+        track.album,
+    )
+
+
+def current_reconnect_args(
+    session: SessionState,
+) -> tuple[str, str, str, str | None, float | None, str, str]:
+    """Return (url, title, artist, album_art_url, duration, album,
+    content_type) to hand back to target.play() when reconnecting to
+    whatever's currently loaded — used by /resume and /seek. A queued track
+    goes back through the FFmpeg /stream proxy; radio has no track loaded
+    (session.state.current_track is None for it — see /play-url) and must
+    reconnect to its own raw URL instead, or the device gets a 204 from
+    /stream and silently stops. content_type reuses whatever /play already
+    resolved for current_track (see core/streamer.py's resolve_output_format())
+    — the track hasn't changed, so there's no need to probe again."""
+    st = session.state
+    url, content_type = current_stream_dispatch(session)
+    if st.radio_info:
+        return url, st.radio_info["title"], "", None, None, "", content_type
+    title, artist, album_art_url, duration, album = _current_track_play_args(session)
+    if st.mix is not None:
+        duration = None  # a mix goes on with the queue
+    return url, title, artist, album_art_url, duration, album, content_type
+
+
 def is_this_sessions_stream(session: SessionState, uri: str) -> bool:
     """Whether a device reporting `uri` plays this session's /stream URL.
 
@@ -1393,8 +1470,8 @@ async def reap_once() -> list[str]:
         #
         # A paused cast is still_streaming as far as this flag goes (nothing
         # clears it on /pause, so a pause-time disconnect isn't mistaken for
-        # a device drop — see routes/stream.py's
-        # _mark_disconnected_if_not_reconnected). It gets its own, far longer
+        # a device drop — see core/stream_disconnect.py's
+        # mark_disconnected_if_not_reconnected). It gets its own, far longer
         # grace instead of that same exemption: somebody may well come back
         # to it, but "may well" runs out, and an unbounded exemption meant a
         # paused session was never reaped at all, however long ago anyone

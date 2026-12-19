@@ -126,6 +126,9 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
    * happens either way - it is only the arithmetic in between that goes
    * away. */
   startLocalSong(song: Song, position: number, autoplay: boolean): void {
+    // startCurrent() measured the song before it got here; a reload, a
+    // preview's end or a cast's end did not.
+    void this.measureLoudness(true)
     this.mixNextLocked = false
     this.mixTransitions = []
     if (this.localMixWanted()) {
@@ -161,7 +164,12 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
     this.mixTransitions = []
     try {
       const started = await getLocalMix().start({
-        songs: upcomingSongs(this.queue, this.currentIndex, this.repeatMode, this.replayGainMode),
+        songs: upcomingSongs(
+          this.queue,
+          this.currentIndex,
+          this.repeatMode,
+          this.replayGainSettings,
+        ),
         position,
         repeatMode: this.repeatMode,
         transitions: useTransitionsStore().payload,
@@ -200,7 +208,10 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
     if (heard.startedAt !== mixSongStartedAt) {
       const first = mixSongStartedAt === null
       mixSongStartedAt = heard.startedAt
-      if (!first) this.localMixSongBegan(heard.songId, heard.queueIndex)
+      // connect starts further on where the first song's server is off.
+      if (!first || heard.songId !== this.currentSong?.id) {
+        this.localMixSongBegan(heard.songId, heard.queueIndex)
+      }
     }
     this.localPosition = heard.position
     this.bufferedPosition = this.mixBufferedPosition()
@@ -242,7 +253,7 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
     const mix = getLocalMix()
     if (!mix.active) return
     mix.syncQueue(
-      upcomingSongs(this.queue, this.currentIndex, this.repeatMode, this.replayGainMode),
+      upcomingSongs(this.queue, this.currentIndex, this.repeatMode, this.replayGainSettings),
       this.repeatMode,
     )
   },
