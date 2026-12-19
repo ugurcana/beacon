@@ -6,13 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
-### Changed
-
-- Everything in upstream Beacon 2.0.0, on top of this fork's own changes: its own section of the changelog lists what that brings, among it Beacon's own library and several media servers at once
+## [2.0.1] - 2026-12-19
 
 ### Added
 
 - Android app: while you control your computer from the phone, the phone's media notification, lock screen, headset buttons and volume keys control the computer too, as they do for music the phone plays itself
+
+### Changed
+
+- Everything in upstream Beacon 2.0.0, on top of this fork's own changes: its own section of the changelog lists what that brings, among it Beacon's own library and several media servers at once
 
 ### Fixed
 
