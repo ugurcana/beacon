@@ -21,7 +21,7 @@ artwork caches: Fanart.tv is a third party on the far side of the internet,
 so an in-memory cache lost on every restart means re-asking it (and
 MusicBrainz) for the same artists again. The metadata (which images an
 artist has, keyed by MBID) is a small JSON file; the image bytes are files
-under fanart_images/, stored as WebP (see image()). The list is asked for again after _REFRESH; an image
+in a folder of their own, stored as WebP (see image()). The list is asked for again after _REFRESH; an image
 is deleted only once no cached artist lists it any more, and an artist is
 dropped once unused for _UNUSED - bar the _KEEP_RECENT latest, so an
 occasional user still has something to show - so neither grows without
@@ -43,12 +43,13 @@ import logging
 import os
 import random
 import time
+from collections.abc import Callable, Iterable
 
 import httpx
 from PIL import Image
 
 from core import api_keys, deezer
-from core.paths import data_dir
+from core.paths import cache_dir
 from core.recommendations import cached_mbids, first_artist, names_by_mbid, resolve_mbid
 from lyrics.shared import USER_AGENT
 
@@ -68,9 +69,8 @@ _client = httpx.AsyncClient(timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT}
 # that one names upstream, and its maintainer asked for forks to use their own.
 _PROJECT_KEY = "63a40b1d502a9d7cd3dd2d983600e2bc"
 
-_DATA_DIR = data_dir()
-_CACHE_PATH = os.path.join(_DATA_DIR, "fanart_cache.json")
-_IMAGE_DIR = os.path.join(_DATA_DIR, "fanart_images")
+_CACHE_PATH = os.path.join(cache_dir(), "fanart.json")
+_IMAGE_DIR = os.path.join(cache_dir(), "fanart")
 
 # Which images an artist has barely changes, and a miss (an artist Fanart.tv
 # does not have) is worth remembering too - unlike a MusicBrainz name miss,
@@ -123,6 +123,20 @@ _PREFETCH_GAP = 2.0
 _cache: dict[str, dict] = {}
 
 
+# Images stored here for somebody else than the cached artists.
+_kept_for_others: list[Callable[[], Iterable[str]]] = []
+
+
+def also_keep(urls: Callable[[], Iterable[str]]) -> None:
+    """Keeps _save_cache() from deleting the images `urls` names by then."""
+    _kept_for_others.append(urls)
+
+
+# A Deezer photo get_artist_art() serves is stored here too, but no Fanart.tv
+# entry lists it.
+also_keep(deezer.remembered_images)
+
+
 def _load_cache() -> dict:
     try:
         with open(_CACHE_PATH, encoding="utf-8") as f:
@@ -172,11 +186,9 @@ def _save_cache(cache: dict) -> None:
     except Exception as e:
         logger.error(f"[fanart] Could not write the metadata cache: {e}")
         return
-    urls = {url for v in live.values() for url in _urls(v["art"])}
-    # A Deezer photo get_artist_art() serves is stored here too, but no
-    # Fanart.tv entry lists it.
-    urls |= deezer.remembered_images()
-    wanted = {os.path.basename(_image_path(url)) for url in urls}
+    listed = {url for v in live.values() for url in _urls(v["art"])}
+    listed.update(url for urls in _kept_for_others for url in urls())
+    wanted = {os.path.basename(_image_path(url)) for url in listed}
     try:
         for name in os.listdir(_IMAGE_DIR):
             # A scaled copy ("<hash>.w1280") goes with its image.
@@ -317,6 +329,34 @@ def _answer(mbid: str, art: dict | None) -> dict | None:
     return chosen
 
 
+async def _request(mbid: str) -> dict | None:
+    """What Fanart.tv has for the artist, None for nothing. Raises
+    httpx.HTTPError or ValueError if it could not be asked."""
+    personal = api_keys.get("fanart")
+    # The personal key is the API key when there is one (Fanart.tv's own
+    # documented arrangement, and what gets the fresher cache); without
+    # one the project key is, and it needs no client_key.
+    params = {"api_key": personal or _PROJECT_KEY}
+    if personal and _PROJECT_KEY:
+        params["client_key"] = _PROJECT_KEY
+    r = await _client.get(_BASE_URL.format(mbid=mbid), params=params)
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    return _pick(r.json())
+
+
+async def look_up(name: str) -> dict | None:
+    """{banner, background, logo} as lists of URLs, for an artist who is not
+    to count as one of this installation's: nothing is cached."""
+    mbid = await resolve_mbid(name)
+    try:
+        return await _request(mbid) if mbid else None
+    except (httpx.HTTPError, ValueError) as e:
+        logger.warning(f"[fanart] Lookup failed for {name!r} ({mbid}): {e}")
+        return None
+
+
 async def get_artist_art(name: str) -> dict | None:
     """{banner, banners, background, backgrounds, logo} for an artist, or
     None when there is nothing to show. Fanart.tv's, with Deezer's photo of
@@ -369,22 +409,10 @@ async def _fanart_art(name: str) -> dict | None:
         _mark_used(mbid, entry, now)
         return _answer(mbid, entry.get("art"))
 
-    personal = api_keys.get("fanart")
-    if not (personal or _PROJECT_KEY):
+    if not (api_keys.get("fanart") or _PROJECT_KEY):
         return None
     try:
-        # The personal key is the API key when there is one (Fanart.tv's own
-        # documented arrangement, and what gets the fresher cache); without
-        # one the project key is, and it needs no client_key.
-        params = {"api_key": personal or _PROJECT_KEY}
-        if personal and _PROJECT_KEY:
-            params["client_key"] = _PROJECT_KEY
-        r = await _client.get(_BASE_URL.format(mbid=mbid), params=params)
-        if r.status_code == 404:
-            result = None
-        else:
-            r.raise_for_status()
-            result = _pick(r.json())
+        result = await _request(mbid)
     except (httpx.HTTPError, ValueError) as e:
         logger.warning(f"[fanart] Lookup failed for {name!r} ({mbid}): {e}")
         # A stale list still names images that are on disk; it is asked for
@@ -457,6 +485,20 @@ def stored_images(names: list[str] | None = None, kind: str = "background") -> l
                 if len(dealt) == _STORED_LIMIT:
                     return dealt
     return dealt
+
+
+def stored_portraits() -> list[dict]:
+    """{url, logo} for every artist with a background on disk: one of those,
+    and the artist's logo or None. In random order. The logo need not be on
+    disk yet."""
+    portraits = []
+    for entry in _load_cache().values():
+        art = (entry.get("art") if isinstance(entry, dict) else None) or {}
+        urls = [url for url in art.get("background") or [] if is_image_cached(url)]
+        if urls:
+            portraits.append({"url": random.choice(urls), "logo": _first(art.get("logo") or [])})
+    random.shuffle(portraits)
+    return portraits
 
 
 # ── image bytes ──────────────────────────────────────────────────────────────

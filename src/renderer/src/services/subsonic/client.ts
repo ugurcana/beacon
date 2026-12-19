@@ -129,6 +129,9 @@ export class SubsonicClient {
     // request here would resolve to the unconfigured DEFAULT_SESSION_ID
     // instead of the session /config actually set up.
     private readonly sessionId: string = '',
+    // The linked server a call without an id is meant for, '' for the main
+    // one. A call with an id goes where the id says (services/serverIds.ts).
+    private readonly server: string = '',
   ) {}
 
   private authParams(): URLSearchParams {
@@ -156,6 +159,7 @@ export class SubsonicClient {
     { viaAppWhenHidden = false }: { viaAppWhenHidden?: boolean } = {},
   ): Promise<T> {
     const params = this.authParams()
+    if (this.server) params.set('server', this.server)
     for (const [key, value] of Object.entries(extra)) {
       if (Array.isArray(value)) for (const item of value) params.append(key, item)
       else params.set(key, value)
@@ -261,14 +265,19 @@ export class SubsonicClient {
    * call (it is optional in practice) counts as having one library. */
   async getMusicFolders(): Promise<MusicFolder[]> {
     try {
-      const data = await this.get<MusicFoldersResponse>('getMusicFolders.view')
-      return (data.musicFolders?.musicFolder ?? []).map((folder) => ({
-        id: String(folder.id),
-        name: folder.name ?? String(folder.id),
-      }))
+      return await this.listMusicFolders()
     } catch {
       return []
     }
+  }
+
+  /** getMusicFolders() for a caller that has to tell "none" from "no answer". */
+  async listMusicFolders(): Promise<MusicFolder[]> {
+    const data = await this.get<MusicFoldersResponse>('getMusicFolders.view')
+    return (data.musicFolders?.musicFolder ?? []).map((folder) => ({
+      id: String(folder.id),
+      name: folder.name ?? String(folder.id),
+    }))
   }
 
   /** `folders` narrows the list to those libraries; empty means all. */
