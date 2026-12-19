@@ -7,7 +7,8 @@
 # argument from connect/.python-version.
 #
 # Mirrors CI (.github/workflows/test-*.yml): Node 24 with pnpm through
-# corepack, uv with the Python connect/.python-version names, ffmpeg from
+# corepack, uv with the Python connect/.python-version names, Go for
+# library/, ffmpeg from
 # the distribution as the backend suite expects, and Chromium for the
 # browser layout tests. Debian 13 rather than 12 for ffmpeg 7: 5.1's FLAC
 # HLS output fails five of the streaming tests CI passes.
@@ -19,6 +20,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
+# Go for library/ (Beacon's own library, upstream 2.0): the hooks vet and
+# test it whenever it changes. The minor version follows library/go.mod.
+COPY --from=golang:1.26-trixie /usr/local/go /usr/local/go
 
 # Python lives in the image, so a fresh cache volume never downloads it
 # again. Chromium itself has to match the repo's own Playwright version, so
@@ -43,6 +48,10 @@ ENV HOME=/cache/home \
     UV_CACHE_DIR=/cache/uv \
     UV_LINK_MODE=copy \
     PLAYWRIGHT_BROWSERS_PATH=/cache/ms-playwright \
+    PATH=/usr/local/go/bin:$PATH \
+    GOPATH=/cache/go \
+    GOCACHE=/cache/go-build \
+    GOTOOLCHAIN=local \
     PYTHONPYCACHEPREFIX=/cache/pycache \
     RUFF_CACHE_DIR=/cache/ruff \
     PYTEST_ADDOPTS="-p no:cacheprovider" \

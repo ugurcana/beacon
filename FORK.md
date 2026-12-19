@@ -67,7 +67,7 @@ and `CONNECT_VERSION` in `connect/lyrics/shared.py`.
 ## The development container
 
 Nothing for the checks is installed on the development host: no Node, pnpm,
-uv or Python. Everything runs in a container that `scripts/dev.sh` builds
+uv, Python or Go. Everything runs in a container that `scripts/dev.sh` builds
 from `.devcontainer/`, and only Docker is needed:
 
 ```bash
