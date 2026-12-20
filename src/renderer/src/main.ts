@@ -12,6 +12,7 @@ import router from './router'
 import { applyLocale, getLocale, i18n } from './i18n'
 import { emitter } from './emitter'
 import { installDevHandle } from './devHandle'
+import { installAndroidHiddenPause } from './services/androidHiddenPause'
 import { themeOptions } from './plugins/theme'
 import { initTheme, loadThemePreference, useAppearanceStore } from './stores/appearance'
 
@@ -35,6 +36,7 @@ app.use(router)
 app.use(vuetify)
 app.use(i18n)
 app.config.globalProperties.$emitter = emitter
+installAndroidHiddenPause(app)
 
 if (import.meta.env.DEV) installDevHandle(app, pinia, router)
 

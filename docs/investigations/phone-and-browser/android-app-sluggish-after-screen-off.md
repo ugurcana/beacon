@@ -1,6 +1,7 @@
 # FIXED - Android app: sluggish for a while after a long time with the screen off
 
-**Opened 2026-12-06, seen once. Measured and fixed 2026-12-19.** A playlist
+**Opened 2026-12-06, seen once. Measured and fixed 2026-12-19; a second cause
+(lookups piling up while hidden) fixed 2026-12-20.** A playlist
 had played for about 15 minutes with the screen off. On unlocking, with the
 app already on screen, the heart on Now Playing seemed to do nothing for
 several presses, and opening an artist took a few seconds. A few minutes
@@ -71,13 +72,45 @@ a second while playing, ~250 ms in the first 10 s after return);
 `getPlayQueueByIndex` fetched 7 times in 90 s, sometimes twice within
 100 ms; lyrics and song details fetched twice at once on return.
 
+## Second cause, after an hour away: a backlog of lookups
+
+**Seen and fixed 2026-12-20.** After about an hour with the screen off the
+app still played, but on return cover art took ~20 s, and Now Playing's
+waveform and the queue's covers were missing. Everything was normal again
+after ~45 s.
+
+The hidden page keeps running script and keeps getting the app's events, but
+the WebView holds its network requests until it is visible. Now Playing and
+the waveform react to each new song, so every song played while hidden queued
+its waveform, artist lookup, artist picture, lyrics, cover and song details.
+The server log of the return: 288 requests in 95 s for ~17 songs, waveforms
+~1.8 s each and artist lookups 6-20 s each, on Chrome's 6 connections to the
+server. The current song's requests waited behind them (DevTools showed
+requests made while hidden waiting ~27 s to be sent). Connections were fresh
+and the server answered quickly once asked: a backlog, not stale sockets.
+
+Fix: `services/androidHiddenPause.ts`, installed from `main.ts`, Android app
+only. It pauses the effect scopes of `NowPlayingView` and `SongWaveform` while
+the page is hidden. A paused scope queues its watchers, and on resume each runs
+once with the latest value, so the return makes one song's lookups, not every
+song's. It is a global mixin chosen by component name, so the two views, which
+upstream changes often, stay untouched. Desktop and the browser need none of
+this: their pages are not held back while playing.
+
+After the fix, an unlock after ~45 min (17 songs): 121 requests, almost all
+from the user's own taps (next, opening the queue); cover art, artist picture
+and waveform for the current song within 1-3 s; 3.9 s of script in 2 min,
+longest task 97 ms.
+
+Still held while hidden: scrobbles and "now playing" reports. They all arrive
+on return (34 for 17 songs) and none are lost, but the scrobble call sends no
+time, so the server records the return time as the play time; and if Android
+kills the app before the return, the held ones are gone. Not changed here.
+
 ## Ruled out
 
-- **Everything the hidden page was denied arriving at once on unlock** (the
-  first theory, from the radio title case). The recording after the fix shows
-  the return's requests finishing in about a second and a half. The pile-up
-  was never measured before the fix, so it may have added to it then, but it
-  was not the cause.
+- **Stale connections on return.** The server log shows fresh connections
+  and quick answers; the wait was the queue in front of the current song.
 - **The app's native side.** Per thread over 60 s: `MediaCodec_loop` (AAC
   decode) 3.1 s, `ExoPlayer:Playback` 2.3 s, binder 1.1 s, the main thread
   with the bridge 0.45 s. Ordinary playback.

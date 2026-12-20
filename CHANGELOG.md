@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 
 - The Android app no longer slows down the longer it plays: with a long queue it used a whole processor core in the background, which made the app sluggish when you came back to it and cost battery. It now does a small fraction of that work
+- Android app: coming back to the app after a long time with the screen off no longer leaves cover art, the waveform and the queue's pictures missing for half a minute. The app used to catch up on the pictures and lookups for every song that played meanwhile; it now only fetches them for the song playing when you come back
 
 ### Changed
 
