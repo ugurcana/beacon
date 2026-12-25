@@ -6,8 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Android app: the next three songs in the queue are fetched ahead while there is a connection, and the one playing is loaded in full instead of about a minute ahead, so music carries on through a dead zone. Up to 512 MB of songs are kept on the phone, the longest unused making room for new ones
+
 ### Fixed
 
+- Android app: music comes back by itself after the connection was lost. A radio station used to stop for good at the first interruption, and a song after a little over a minute; both now go on within seconds of the connection returning, a song where it stopped. After three minutes of silence without a connection it stops trying, and play picks it up again
 - The Android app no longer slows down the longer it plays: with a long queue it used a whole processor core in the background, which made the app sluggish when you came back to it and cost battery. It now does a small fraction of that work
 - Android app: coming back to the app after a long time with the screen off no longer leaves cover art, the waveform and the queue's pictures missing for half a minute. The app used to catch up on the pictures and lookups for every song that played meanwhile; it now only fetches them for the song playing when you come back
 

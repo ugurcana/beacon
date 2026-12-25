@@ -16,7 +16,9 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -26,7 +28,9 @@ import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -43,6 +47,8 @@ import java.util.concurrent.TimeUnit
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
+    private lateinit var songCache: SongCache
+    private lateinit var preloader: SongPreloader
     private lateinit var session: MediaSession
     private lateinit var routingPlayer: RoutingPlayer
     private lateinit var serverPreferences: ServerPreferences
@@ -80,6 +86,14 @@ class PlaybackService : MediaSessionService() {
     private var reconnectAttempts = 0
     private var reconnecting = false
 
+    // When the player last ran dry while it should be playing, 0 otherwise.
+    private var outageSince = 0L
+
+    /** How far into what the page loaded the player's own clock starts: a
+     * transcode picked up after a lost connection is a new stream from
+     * that second (see resumeTranscode()), which the page never hears of. */
+    private var clockOffsetMs = 0L
+
     private var lastDurationMs = C.TIME_UNSET
     private var lastBufferedEndMs = -1L
 
@@ -102,7 +116,14 @@ class PlaybackService : MediaSessionService() {
         remotePreferences = RemotePreferences(this)
         desktopPasswords = DesktopPasswordStore(this)
 
+        songCache = SongCache.get(this)
+        preloader = SongPreloader(songCache)
         player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(songCache.playbackSource)
+                    .setLoadErrorHandlingPolicy(StreamRetryPolicy()),
+            )
+            .setLoadControl(wholeSongLoadControl())
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -150,6 +171,7 @@ class PlaybackService : MediaSessionService() {
         desktopLink = null
         artworkExecutor.shutdownNow()
         player.removeListener(playerListener)
+        preloader.release()
         session.release()
         player.release()
         desktopPlayer.release()
@@ -158,8 +180,45 @@ class PlaybackService : MediaSessionService() {
 
     fun isPlayingNow(): Boolean = if (::player.isInitialized) player.isPlaying else false
 
+    /** The whole song as fast as it comes, instead of ExoPlayer's 50 s, up
+     * to what fits in memory. Longer files go on loading as they play. */
+    private fun wholeSongLoadControl(): DefaultLoadControl {
+        val bytes = minOf(MAX_BUFFER_BYTES, Runtime.getRuntime().maxMemory() / 4).toInt()
+        return DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                BUFFER_AHEAD_MS,
+                BUFFER_AHEAD_MS,
+                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+            )
+            .setTargetBufferBytes(bytes)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+    }
+
+    /** The stream URLs of the songs that play next, soonest first. */
+    fun preload(json: String) {
+        val urls = try {
+            JSONArray(json).let { list -> List(list.length()) { list.getString(it) } }
+        } catch (error: Exception) {
+            Log.w(TAG, "Ignoring a malformed preload list", error)
+            return
+        }
+        val server = serverPreferences.load() ?: return
+        onMain { preloader.setUpcoming(urls.filter { ServerAddresses.isSameOrigin(server, it) }) }
+    }
+
+    private fun updatePreloading() {
+        preloader.setAllowed(
+            !currentIsLive && !player.isLoading && player.playbackState == Player.STATE_READY,
+        )
+    }
+
     fun load(url: String, startPositionSeconds: Double, isLive: Boolean, isHls: Boolean) {
         onMain {
+            preloader.setAllowed(false)
+            outageSince = 0L
+            clockOffsetMs = 0L
             ended = false
             failed = false
             hasStarted = false
@@ -188,6 +247,10 @@ class PlaybackService : MediaSessionService() {
         onMain {
             jsPausePending = false
             ended = false
+            if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
+                failed = false
+                player.prepare()
+            }
             player.play()
         }
     }
@@ -207,6 +270,7 @@ class PlaybackService : MediaSessionService() {
             hasStarted = false
             reconnecting = false
             reconnectAttempts = 0
+            outageSince = 0L
             player.stop()
             player.clearMediaItems()
             lastDurationMs = C.TIME_UNSET
@@ -215,7 +279,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     fun seek(seconds: Double) {
-        onMain { player.seekTo(secondsToMillis(seconds)) }
+        onMain { player.seekTo((secondsToMillis(seconds) - clockOffsetMs).coerceAtLeast(0)) }
     }
 
     fun setVolume(value: Double) {
@@ -278,11 +342,11 @@ class PlaybackService : MediaSessionService() {
         val durationMs = player.duration
         BridgeJson.state(
             PlaybackSnapshot(
-                positionSeconds = seconds(player.currentPosition),
+                positionSeconds = seconds(clockOffsetMs + player.currentPosition),
                 durationSeconds = if (durationMs == C.TIME_UNSET || durationMs <= 0) {
                     0.0
                 } else {
-                    seconds(durationMs)
+                    seconds(clockOffsetMs + durationMs)
                 },
                 bufferedAheadSeconds = seconds(
                     (player.bufferedPosition - player.currentPosition).coerceAtLeast(0),
@@ -298,10 +362,11 @@ class PlaybackService : MediaSessionService() {
         override fun run() {
             if (!::player.isInitialized) return
             if (player.isPlaying) {
-                BridgeHub.emit(BridgeJson.timeUpdate(seconds(player.currentPosition)))
+                BridgeHub.emit(BridgeJson.timeUpdate(seconds(clockOffsetMs + player.currentPosition)))
             }
             emitBufferedIfChanged()
             emitDurationIfChanged()
+            giveUpAfterLongOutage()
             mainHandler.postDelayed(this, PROGRESS_INTERVAL_MS)
         }
     }
@@ -323,12 +388,32 @@ class PlaybackService : MediaSessionService() {
             // is being prepared.
             if (player.playbackState == Player.STATE_ENDED) return
             if (player.playerError != null) return
+            // Run dry, not paused: it goes on by itself once there is more.
+            // Told as a pause, the page stopped a station for good and
+            // showed a song as paused.
+            if (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady) return
             val external = !jsPausePending
             jsPausePending = false
             BridgeHub.emit(BridgeJson.paused(external))
         }
 
+        /** A pause while the player had run dry changes nothing about
+         * isPlaying, so onIsPlayingChanged() never hears of it. */
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            updateOutage()
+            if (playWhenReady || player.playbackState != Player.STATE_BUFFERING) return
+            val external = !jsPausePending
+            jsPausePending = false
+            BridgeHub.emit(BridgeJson.paused(external))
+        }
+
+        override fun onIsLoadingChanged(isLoading: Boolean) {
+            updatePreloading()
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
+            updateOutage()
+            updatePreloading()
             when (playbackState) {
                 Player.STATE_ENDED -> {
                     ended = true
@@ -359,35 +444,69 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun updateOutage() {
+        val dry = player.playbackState == Player.STATE_BUFFERING ||
+            player.playbackState == Player.STATE_IDLE && player.playerError != null && !failed
+        if (!dry || !player.playWhenReady) {
+            outageSince = 0L
+        } else if (outageSince == 0L) {
+            outageSince = SystemClock.elapsedRealtime()
+        }
+    }
+
+    /** Waiting for the network keeps the phone awake, so not for long.
+     * Play picks the song up where it stopped. */
+    private fun giveUpAfterLongOutage() {
+        if (outageSince == 0L || SystemClock.elapsedRealtime() - outageSince < OUTAGE_LIMIT_MS) return
+        player.stop()
+        fail("The connection was away for too long")
+    }
+
+    /** Lost connections mostly never get here: StreamRetryPolicy keeps the
+     * player buffering through them. What is left is a stream that has to be
+     * asked for anew, and real failures. */
     private fun handlePlayerError(error: PlaybackException) {
         Log.w(TAG, "Playback error: ${error.errorCodeName}", error)
-        val network = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
-            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
-            error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
-
-        if (network && reconnectAttempts < MAX_RECONNECT_ATTEMPTS && player.mediaItemCount > 0) {
-            reconnectAttempts++
-            if (!reconnecting) {
-                reconnecting = true
-                BridgeHub.emit(BridgeJson.reconnecting(true))
-            }
-            val delayMs = minOf(1L shl (reconnectAttempts - 1), 8L) * 1000L
-            mainHandler.postDelayed({
-                if (!::player.isInitialized || failed) return@postDelayed
-                try {
-                    player.prepare()
-                    player.play()
-                } catch (retryError: Exception) {
-                    Log.w(TAG, "Could not retry playback", retryError)
-                }
-            }, delayMs)
+        updateOutage()
+        val cause = error.cause
+        val temporary = error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW ||
+            cause is IOException && error.errorCode in IO_ERROR_CODES && StreamRetryPolicy.isTemporary(cause)
+        if (!temporary || player.mediaItemCount == 0) {
+            fail(error.message ?: "Playback error")
             return
         }
+        reconnectAttempts++
+        if (!reconnecting) {
+            reconnecting = true
+            BridgeHub.emit(BridgeJson.reconnecting(true))
+        }
+        mainHandler.postDelayed({
+            // Something else was loaded, or it was stopped, meanwhile.
+            if (failed || player.playerError !== error) return@postDelayed
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                player.seekToDefaultPosition()
+            }
+            resumeTranscode()
+            player.prepare()
+        }, StreamRetryPolicy.delayFor(reconnectAttempts))
+    }
 
+    private fun resumeTranscode() {
+        val item = player.getMediaItemAt(0)
+        val url = item.localConfiguration?.uri?.toString() ?: return
+        if (SongStream.of(url)?.isTranscode != true) return
+        val heardMs = player.currentPosition.coerceAtLeast(0)
+        val from = SongStream.withStart(url, SongStream.startOf(url) + seconds(heardMs))
+        clockOffsetMs += heardMs
+        player.setMediaItem(item.buildUpon().setUri(from).setMediaId(from).build(), 0L)
+    }
+
+    private fun fail(message: String) {
         failed = true
+        outageSince = 0L
         reconnecting = false
         BridgeHub.emit(BridgeJson.reconnecting(false))
-        BridgeHub.emit(BridgeJson.error(error.message ?: "Playback error"))
+        BridgeHub.emit(BridgeJson.error(message))
     }
 
     private fun emitBufferedIfChanged() {
@@ -395,7 +514,7 @@ class PlaybackService : MediaSessionService() {
         val endMs = player.bufferedPosition.coerceAtLeast(0)
         if (endMs == lastBufferedEndMs) return
         lastBufferedEndMs = endMs
-        BridgeHub.emit(BridgeJson.buffered(seconds(endMs)))
+        BridgeHub.emit(BridgeJson.buffered(seconds(clockOffsetMs + endMs)))
     }
 
     private fun emitDurationIfChanged() {
@@ -403,7 +522,7 @@ class PlaybackService : MediaSessionService() {
         if (durationMs == lastDurationMs) return
         if (durationMs == C.TIME_UNSET || durationMs <= 0) return
         lastDurationMs = durationMs
-        BridgeHub.emit(BridgeJson.durationChange(seconds(durationMs)))
+        BridgeHub.emit(BridgeJson.durationChange(seconds(clockOffsetMs + durationMs)))
     }
 
     private fun applyVolume() {
@@ -850,7 +969,12 @@ class PlaybackService : MediaSessionService() {
     companion object {
         private const val TAG = "BeaconPlayback"
         private const val PROGRESS_INTERVAL_MS = 250L
-        private const val MAX_RECONNECT_ATTEMPTS = 8
+        private const val OUTAGE_LIMIT_MS = 3 * 60_000L
+        private const val BUFFER_AHEAD_MS = 60 * 60_000
+        private const val MAX_BUFFER_BYTES = 48L * 1024 * 1024
+
+        // PlaybackException groups its codes by thousands: 2xxx is IO.
+        private val IO_ERROR_CODES = 2000..2999
         private const val MAX_ARTWORK_BYTES = 4 * 1024 * 1024
         private const val FAVORITE_ACTION = "io.github.ugurcana.beacon.FAVORITE"
         private val favoriteCommand = SessionCommand(FAVORITE_ACTION, Bundle.EMPTY)

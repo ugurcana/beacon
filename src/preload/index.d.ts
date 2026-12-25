@@ -105,6 +105,9 @@ declare global {
  * BeaconBridge.kt). Methods take and return primitives or JSON strings. */
 interface BeaconAndroidBridge {
   load(url: string, startPositionSeconds: number, isLive: boolean, isHls: boolean): void
+  /** The next songs' stream URLs as a JSON list, to fetch ahead
+   * (services/androidPreload.ts). Optional: older apps lack it. */
+  preload?(urlsJson: string): void
   play(): void
   pause(): void
   stop(): void

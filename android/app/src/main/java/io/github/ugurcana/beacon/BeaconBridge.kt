@@ -14,6 +14,13 @@ class BeaconBridge(private val server: () -> String?) {
         PlaybackService.instance?.load(url, startPositionSeconds, isLive, isHls)
     }
 
+    /** The songs that play next, as a JSON list of stream URLs, to be
+     * fetched while there is a connection (see SongPreloader). */
+    @JavascriptInterface
+    fun preload(urlsJson: String) {
+        PlaybackService.instance?.preload(urlsJson)
+    }
+
     @JavascriptInterface
     fun play() {
         PlaybackService.instance?.play()

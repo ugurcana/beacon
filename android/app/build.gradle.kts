@@ -100,6 +100,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-session:$media3")
+    implementation("androidx.media3:media3-datasource:$media3")
+    implementation("androidx.media3:media3-database:$media3")
     // Google's code scanner: no camera permission, and the scanner itself
     // is downloaded by Play services on first use.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")

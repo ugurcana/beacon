@@ -82,6 +82,25 @@ and ticks from the native player in place of timers. The case that found
 this is in
 `docs/investigations/phone-and-browser/android-radio-title-frozen-screen-off.md`.
 
+## Without a connection
+
+The player loads the whole song (up to 48 MB in memory) rather than
+ExoPlayer's 50 s, and keeps what it plays in `SongCache` (512 MB in the
+app's cache folder, the longest unused go first). The page names the next
+three songs (`services/androidPreload.ts`, the bridge's `preload`), and
+`SongPreloader` fetches them whenever the player itself has nothing to load.
+A song is recognised by server, id and quality (`SongStream`), not by its
+URL, which carries login tokens.
+
+A lost connection leaves the player buffering and retrying at most 5 s apart
+(`StreamRetryPolicy`), for up to 3 minutes. Two things to know:
+
+- Buffering is not a pause. ExoPlayer's `isPlaying` is false for both, and
+  telling the page "paused" made it stop a station for good.
+- A transcode cannot be continued by byte (connect answers 416). It is asked
+  for again from the second it was heard to (`resumeTranscode()`), and is
+  cached only as a whole.
+
 ## Signing
 
 The release keystore is the maintainer's, and is never committed. Do not
