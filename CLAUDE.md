@@ -39,30 +39,30 @@ it reports `type: "beacon"`. It writes into the music only when an
 administrator measures it (ReplayGain and BPM into the tags), never on a
 scan.
 
-| Path                          | What it is                                                                                                                        |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `library/cmd/beacon-library`  | Startup: configuration from the environment, the account, the first scan, the HTTP server                                         |
-| `library/internal/tags`       | What a tag means: TagLib's keys turned into the fields stored, LRC lyrics                                                         |
-| `library/internal/scanner`    | Walking the folders, recognising moved files (`match.go`), picking covers                                                         |
-| `library/internal/store`      | `library.db` and every query; `regroup.go` builds albums and artists and keeps their ids                                          |
-| `library/internal/subsonic`   | The API: auth, routes, response shapes (Navidrome's)                                                                              |
-| `library/internal/artwork`    | Covers, scaled and cached on disk                                                                                                 |
-| `library/internal/loudness`   | ReplayGain: BS.1770 loudness and true peak, from ffmpeg's float PCM                                                               |
-| `library/internal/tagwrite`   | Writing measured values into the tags: only the tag area, in place with a journal or by copy                                      |
-| `library/internal/measure`    | The measuring the admin starts: album by album, written into the files and read back                                              |
-| `library/internal/api`        | The service's own API (`/library/v1/`): accounts, smart playlists, admin tools; connect forwards it as `/own-library/*`           |
-| `library/internal/tempo`      | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                                                        |
-| `library/internal/datadir`    | Where its files lie: `library/` in the data folder, and moving them in from beside it                                             |
-| `library/internal/ondisk`     | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed                                         |
-| `library/internal/fsmove`     | Moving files aside without overwriting any, and taking unfinished moves back at the start: shared by the trash and the duplicates |
-| `library/internal/playreport` | Plays other apps reported, handed to connect's play history (Beacon writes its own there itself)                                  |
-| `library/internal/scrobbling` | Plays sent to ListenBrainz or a service with its API (Maloja, ...), kept until taken                                              |
-| `library/internal/similar`    | Similar songs, top songs, similar artists and artist pictures from Deezer and ListenBrainz, matched onto the library              |
-| `library/internal/smart`      | Smart playlists: Navidrome's rules JSON read and turned into SQL                                                                  |
-| `library/internal/audiomuse`  | Sonic similarity for other apps through AudioMuse-AI, with the address and key connect lends                                      |
-| `library/internal/loginlimit` | Wrong passwords on `/rest/` counted per address and per account, as connect counts its own sign-in                                |
-| `library/internal/compat`     | Layer 4: the library's answers compared with a real Navidrome's in Docker, run only when asked                                    |
-| `library/internal/logfmt`     | The log in connect's format and colours, one name per part (`lib.scan`, `lib.watch`, ...), into connect's log file too            |
+| Path                          | What it is                                                                                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `library/cmd/beacon-library`  | Startup: configuration from the environment, the account, the first scan, the HTTP server                                                         |
+| `library/internal/tags`       | What a tag means: TagLib's keys turned into the fields stored, LRC lyrics                                                                         |
+| `library/internal/scanner`    | Walking the folders, recognising moved files (`match.go`), picking covers                                                                         |
+| `library/internal/store`      | `library.db` and every query; `regroup.go` builds albums and artists and keeps their ids                                                          |
+| `library/internal/subsonic`   | The API: auth, routes, response shapes (Navidrome's)                                                                                              |
+| `library/internal/artwork`    | Covers, scaled and cached on disk                                                                                                                 |
+| `library/internal/loudness`   | ReplayGain: BS.1770 loudness and true peak, from ffmpeg's float PCM                                                                               |
+| `library/internal/tagwrite`   | Writing measured values into the tags: only the tag area, in place with a journal or by copy                                                      |
+| `library/internal/measure`    | The measuring the admin starts: album by album, written into the files and read back                                                              |
+| `library/internal/api`        | The service's own API (`/library/v1/`): accounts, smart playlists, admin tools; connect forwards it as `/own-library/*`                           |
+| `library/internal/tempo`      | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                                                                        |
+| `library/internal/datadir`    | Where its files lie: `library/` in the data folder, and moving them in from beside it                                                             |
+| `library/internal/ondisk`     | A stored path on disk: paths are stored composed (NFC), the disk may hold them decomposed                                                         |
+| `library/internal/fsmove`     | Moving files aside without overwriting any, and taking unfinished moves back at the start: shared by the trash and the duplicates                 |
+| `library/internal/playreport` | Plays other apps reported, handed to connect's play history (Beacon writes its own there itself)                                                  |
+| `library/internal/scrobbling` | Plays sent to ListenBrainz or a service with its API (Maloja, ...), kept until taken                                                              |
+| `library/internal/similar`    | Similar songs, top songs, similar artists and artist pictures from Deezer, ListenBrainz and Fanart.tv (through connect), matched onto the library |
+| `library/internal/smart`      | Smart playlists: Navidrome's rules JSON read and turned into SQL                                                                                  |
+| `library/internal/audiomuse`  | Sonic similarity for other apps through AudioMuse-AI, with the address and key connect lends                                                      |
+| `library/internal/loginlimit` | Wrong passwords on `/rest/` counted per address and per account, as connect counts its own sign-in                                                |
+| `library/internal/compat`     | Layer 4: the library's answers compared with a real Navidrome's in Docker, run only when asked                                                    |
+| `library/internal/logfmt`     | The log in connect's format and colours, one name per part (`lib.scan`, `lib.watch`, ...), into connect's log file too                            |
 
 The frontend never talks to the media server directly: every call goes
 through connect's proxy, which is also what makes Jellyfin and Plex look like
@@ -91,6 +91,7 @@ pnpm format:check        # prettier
 pnpm screenshots         # README screenshots as WebP, set up in scripts/screenshots/shots.mjs
 
 cd connect && uv run pytest                        # backend suite
+cd connect && uv run pytest -n 8 --dist worksteal  # the same in a minute instead of five, as the push hook runs it
 cd connect && uv run --group dev ruff check .      # backend lint
 cd connect && uv run --group dev ruff format .     # backend format (line length 100)
 
